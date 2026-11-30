@@ -301,6 +301,48 @@ await page.screenshot({ path: OUT + '/diff-viewer-dark.png' });
 await page.evaluate(() => document.body.classList.remove('dark-mode'));
 await page.screenshot({ path: OUT + '/diff-viewer.png' });
 
+// Whole lines matched first: text both sides have, in another place, cannot pull the rest out of line.
+const OLDQ = ['SELECT ... FROM (', '  SELECT', '    ...', '    `x.combine`(', '        TO_JSON(STRUCT( a, b )),', '        `x.combine`(',
+    '            f.Data,', '            `x.combine`(g.Data, h.Data)', '        )', '    ) AS extra,', '    ...', '  FROM `x.people` p',
+    '  LEFT JOIN `x.config` f ON p.Id = f.Key', ') whole;'].join('\n');
+const NEWQ = ['WITH fresh AS (', '  SELECT * FROM `x.config`', '),', 'tails AS (', '  SELECT', '    k.Id,', '    `x.combine`(', '        f.Data,',
+    '        `x.combine`(g.Data, h.Data)', '    ) AS tail', '  FROM keys k', ')', 'SELECT ... FROM (', '  SELECT', '    ...',
+    '    `x.combine`(TO_JSON(STRUCT( a, b )), t.tail) AS extra,', '    ...', '  FROM `x.people` p', '  LEFT JOIN tails t ON p.Id = t.Id', ') whole;'].join('\n');
+await set(OLDQ, NEWQ);
+await page.waitForTimeout(400);
+const qchunks = await merge('return window.ToolboardCodeMirror.getChunks(w._merge.view.b.state).chunks.map(c => { const da = w._merge.view.a.state.doc, db = w._merge.view.b.state.doc;' +
+    ' return [da.lineAt(c.fromA).number, db.lineAt(c.fromB).number, c.toA > c.fromA, c.toB > c.fromB]; });');
+ok('the opening lines are matched with theirs, after what was added above them', JSON.stringify(qchunks[0]) === '[1,1,false,true]' &&
+    await merge('const va = w._merge.view.a, vb = w._merge.view.b; return Math.abs(va.coordsAtPos(va.state.doc.line(1).from).top - vb.coordsAtPos(vb.state.doc.line(13).from).top) < 2;'),
+    JSON.stringify(qchunks));
+ok('so it is three changes, not one big one', qchunks.length === 3 && (await match()) === 'differ:3 changes', JSON.stringify(qchunks) + ' ' + await match());
+ok('and in a changed line only the words that changed are marked', (await changed('b')).some(t => /t\.tail/.test(t)) && !(await changed('b')).some(t => /TO_JSON/.test(t)),
+    JSON.stringify(await changed('b')));
+ok('the count beside it agrees', /\+14 additions/.test(await page.textContent(T + '.diff-stats')) && /-8 deletions/.test(await page.textContent(T + '.diff-stats')),
+    await page.textContent(T + '.diff-stats'));
+const fz = await page.evaluate(() => {
+    // Every change, applied to the original, gives the modified text: the gaps between them alike.
+    const check = (a, b) => {
+        let pa = 0, pb = 0;
+        for (const c of diffEditorChanges(a, b)) {
+            if (c.fromA < pa || c.fromB < pb || a.slice(pa, c.fromA) !== b.slice(pb, c.fromB)) return JSON.stringify([a, b]);
+            pa = c.toA; pb = c.toB;
+        }
+        return a.slice(pa) === b.slice(pb) ? null : JSON.stringify([a, b]);
+    };
+    const bits = ['x', 'y', 'SELECT', '  a b', '', 'é', '😀', '  ...'];
+    let seed = 7;
+    const r = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const text = () => Array.from({ length: r(7) }, () => bits[r(bits.length)]).join('\n') + (r(3) ? '' : '\n');
+    let bad = null;
+    for (let k = 0; k < 5000 && !bad; k++) bad = check(text(), text());
+    const big = Array.from({ length: 20000 }, (_, k) => 'line ' + (k * 7919 % 20011)).join('\n');
+    const t0 = performance.now(), cs = diffEditorChanges(big, big.replace(/line 1(\d)(\d)\b/g, 'line 2$1$2'));
+    return { bad, ms: performance.now() - t0, big: check(big, big.replace(/line 1(\d)(\d)\b/g, 'line 2$1$2')), n: cs.length };
+});
+ok('5,000 made-up pairs: the changes always make the one text from the other', fz.bad === null && fz.big === null, String(fz.bad || fz.big));
+ok('20,000 lines are compared quickly', fz.ms < 1000 && fz.n > 0, Math.round(fz.ms) + ' ms, ' + fz.n + ' changes');
+
 ok('no page errors', errors.length === 0, JSON.stringify(errors).slice(0, 300));
 console.log('  (all ' + count + ' assertions reached)');
 await browser.close();

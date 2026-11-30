@@ -2422,7 +2422,7 @@ function diffMountCM(widget, toolId, output, data) {
         view = new CM.MergeView({
             a: { doc: data.original, extensions: diffCMExtensions(CM, changed, 'Paste or type the original', widget) },
             b: { doc: data.modified, extensions: diffCMExtensions(CM, changed, 'Paste or type the modified text', widget) },
-            parent: output, highlightChanges: true, gutter: true, revertControls: 'a-to-b',
+            parent: output, highlightChanges: true, gutter: true, revertControls: 'a-to-b', diffConfig: { override: diffEditorChanges },
             renderRevertControl: function() {
                 var b = document.createElement('button');
                 b.textContent = '\u21E8';
@@ -2434,7 +2434,7 @@ function diffMountCM(widget, toolId, output, data) {
     } else {
         view = new CM.EditorView({
             doc: data.modified, parent: output,
-            extensions: diffCMExtensions(CM, changed, 'Paste or type the modified text', widget).concat([CM.unifiedMergeView({ original: data.original, highlightChanges: true, gutter: true, mergeControls: true })])
+            extensions: diffCMExtensions(CM, changed, 'Paste or type the modified text', widget).concat([CM.unifiedMergeView({ original: data.original, highlightChanges: true, gutter: true, mergeControls: true, diffConfig: { override: diffEditorChanges } })])
         });
         merge = { kind: kind, view: view, dom: view.dom };
     }
@@ -2635,17 +2635,163 @@ function diffSyncScroll(textarea, source) {
 }
 
 function computeDiff(original, modified, hideWhitespace) {
-    let origLines = original.split('\n');
-    let modLines = modified.split('\n');
-    if (hideWhitespace) {
-        const normalize = line => diffCanon(line).replace(/\s+/g, ' ').trim();
-        const origNorm = origLines.map(normalize);
-        const modNorm = modLines.map(normalize);
-        const lcs = buildLCSMatrix(origNorm, modNorm);
-        return backtrackDiff(lcs, origNorm, modNorm, origLines, modLines);
+    const origLines = original.split('\n');
+    const modLines = modified.split('\n');
+    const normalize = line => diffCanon(line).replace(/\s+/g, ' ').trim();
+    const pairs = hideWhitespace ? diffLineMatches(origLines.map(normalize), modLines.map(normalize)) : diffLineMatches(origLines, modLines);
+    // Between two lines matched, what the original had and then what took its place.
+    const result = [];
+    let i = 0, j = 0;
+    pairs.concat([[origLines.length, modLines.length]]).forEach(([mi, mj]) => {
+        for (; i < mi; i++) result.push({ type: 'deletion', origLine: i + 1, content: origLines[i] });
+        for (; j < mj; j++) result.push({ type: 'addition', modLine: j + 1, content: modLines[j] });
+        if (mi < origLines.length) { result.push({ type: 'unchanged', origLine: mi + 1, modLine: mj + 1, origContent: origLines[mi], modContent: modLines[mj] }); i++; j++; }
+    });
+    return result;
+}
+
+/** Most cells a plain line-by-line match is worked out in; past it, the stretch is one change. */
+var DIFF_LCS_CELLS = 4000000;
+
+/**
+ * Which lines of `a` are which lines of `b`, as [i, j] pairs in order — whole lines,
+ * as git and IntelliJ do, so a stretch of text both have in a different place cannot
+ * pull the rest out of line (matched letter by letter, it can). The lines alike at both
+ * ends are matched, then the most lines in common in order. A stretch too big for that
+ * (DIFF_LCS_CELLS) is split at the lines that come once in each, kept in the order both
+ * have them (patience), and each piece done again; with none, it is one change.
+ */
+function diffLineMatches(a, b) {
+    const out = [];
+    const solve = (a0, a1, b0, b1) => {
+        const head = [], tail = [];
+        while (a0 < a1 && b0 < b1 && a[a0] === b[b0]) head.push([a0++, b0++]);
+        while (a0 < a1 && b0 < b1 && a[a1 - 1] === b[b1 - 1]) tail.unshift([--a1, --b1]);
+        head.forEach(m => out.push(m));
+        if (a0 < a1 && b0 < b1) {
+            // Small enough: the most lines in common. Too big: split at the lines once in each.
+            const anchors = (a1 - a0) * (b1 - b0) <= DIFF_LCS_CELLS ? null : diffUniqueAnchors(a, b, a0, a1, b0, b1);
+            if (anchors && anchors.length) {
+                let pa = a0, pb = b0;
+                anchors.forEach(([i, j]) => { solve(pa, i, pb, j); out.push([i, j]); pa = i + 1; pb = j + 1; });
+                solve(pa, a1, pb, b1);
+            } else if (!anchors) diffLcsLines(a, b, a0, a1, b0, b1).forEach(m => out.push(m));
+        }
+        tail.forEach(m => out.push(m));
+    };
+    solve(0, a.length, 0, b.length);
+    return out;
+}
+
+/** The lines once in each stretch, matched, the most of them that keep the same order on both sides. */
+function diffUniqueAnchors(a, b, a0, a1, b0, b1) {
+    const seen = new Map();   // line → [times in a, index in a, times in b, index in b]
+    for (let i = a0; i < a1; i++) { const e = seen.get(a[i]) || [0, 0, 0, 0]; e[0]++; e[1] = i; seen.set(a[i], e); }
+    for (let j = b0; j < b1; j++) { const e = seen.get(b[j]); if (e) { e[2]++; e[3] = j; } }
+    const cand = [];
+    seen.forEach(e => { if (e[0] === 1 && e[2] === 1) cand.push([e[1], e[3]]); });
+    if (!cand.length) return [];
+    cand.sort((x, y) => x[0] - y[0]);
+    // The longest run rising in b (patience sorting).
+    const tops = [], back = new Array(cand.length);
+    cand.forEach((c, k) => {
+        let lo = 0, hi = tops.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (cand[tops[mid]][1] < c[1]) lo = mid + 1; else hi = mid; }
+        back[k] = lo > 0 ? tops[lo - 1] : -1;
+        tops[lo] = k;
+    });
+    const run = [];
+    for (let k = tops.length ? tops[tops.length - 1] : -1; k >= 0; k = back[k]) run.unshift(cand[k]);
+    return run;
+}
+
+/** The longest run of lines in common, line by line; none past DIFF_LCS_CELLS. */
+function diffLcsLines(a, b, a0, a1, b0, b1) {
+    const n = a1 - a0, m = b1 - b0;
+    if (!n || !m || n * m > DIFF_LCS_CELLS) return [];
+    const w = m + 1, dp = new Uint32Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+        dp[i * w + j] = a[a0 + i] === b[b0 + j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+        if (a[a0 + i] === b[b0 + j]) { out.push([a0 + i, b0 + j]); i++; j++; }
+        else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) i++;
+        else j++;
     }
-    const lcs = buildLCSMatrix(origLines, modLines);
-    return backtrackDiff(lcs, origLines, modLines, origLines, modLines);
+    return out;
+}
+
+/** One change, as the merge view takes them: where it is in each text. */
+function DiffChange(fromA, toA, fromB, toB) { this.fromA = fromA; this.toA = toA; this.fromB = fromB; this.toB = toB; }
+DiffChange.prototype.offset = function(offA, offB) { if (offB === undefined) offB = offA; return new DiffChange(this.fromA + offA, this.toA + offA, this.fromB + offB, this.toB + offB); };
+
+/** Most word pairs compared inside one changed stretch; past it, the stretch is marked whole. */
+var DIFF_WORD_CELLS = 250000;
+
+/**
+ * The editors' difference (the merge view's `diffConfig.override`): the lines matched
+ * as a whole (diffLineMatches), then, in each stretch between, which words changed.
+ * Each text is read with a line break added at its end, so every line ends in one, and
+ * the change that would take in that break is moved to the one before it.
+ */
+function diffEditorChanges(a, b) {
+    try {
+        const A = a + '\n', B = b + '\n';
+        const starts = (t) => { const s = [0]; for (let k = t.indexOf('\n'); k >= 0 && k < t.length - 1; k = t.indexOf('\n', k + 1)) s.push(k + 1); return s; };
+        const sa = starts(A), sb = starts(B);
+        const la = sa.map((s, k) => A.slice(s, (k + 1 < sa.length ? sa[k + 1] : A.length) - 1));
+        const lb = sb.map((s, k) => B.slice(s, (k + 1 < sb.length ? sb[k + 1] : B.length) - 1));
+        const at = (st, k, t) => k < st.length ? st[k] : t.length;
+        const out = [];
+        let i = 0, j = 0;
+        diffLineMatches(la, lb).concat([[la.length, lb.length]]).forEach(([mi, mj]) => {
+            if (mi > i || mj > j) diffWordChanges(A, B, at(sa, i, A), at(sa, mi, A), at(sb, j, B), at(sb, mj, B), out);
+            i = mi + 1; j = mj + 1;
+        });
+        // Off the line break added at the end.
+        return out.map(c => {
+            if (c.toA === A.length || c.toB === B.length) {
+                const endsA = c.toA === c.fromA || A[c.toA - 1] === '\n', endsB = c.toB === c.fromB || B[c.toB - 1] === '\n';
+                if (endsA && endsB && c.fromA > 0 && c.fromB > 0 && A[c.fromA - 1] === '\n' && B[c.fromB - 1] === '\n')
+                    c = new DiffChange(c.fromA - 1, c.toA - 1, c.fromB - 1, c.toB - 1);
+            }
+            return new DiffChange(Math.min(c.fromA, a.length), Math.min(c.toA, a.length), Math.min(c.fromB, b.length), Math.min(c.toB, b.length));
+        }).filter(c => c.fromA < c.toA || c.fromB < c.toB);
+    } catch (e) {
+        // Never no difference at all: what lies between the ends both share, as one change.
+        let p = 0, q = 0;
+        while (p < a.length && p < b.length && a[p] === b[p]) p++;
+        while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+        return a === b ? [] : [new DiffChange(p, a.length - q, p, b.length - q)];
+    }
+}
+
+/** In one changed stretch, A[a0, a1) against B[b0, b1): the words that differ, as changes. */
+function diffWordChanges(A, B, a0, a1, b0, b1, out) {
+    const surrogate = (t, k) => { const c = t.charCodeAt(k); return c >= 0xDC00 && c <= 0xDFFF; };
+    while (a0 < a1 && b0 < b1 && A[a0] === B[b0]) { a0++; b0++; }
+    while (a1 > a0 && b1 > b0 && A[a1 - 1] === B[b1 - 1]) { a1--; b1--; }
+    // Never between the halves of one character.
+    while (a0 > 0 && b0 > 0 && (surrogate(A, a0) || surrogate(B, b0))) { a0--; b0--; }
+    while (a1 < A.length && b1 < B.length && (surrogate(A, a1) || surrogate(B, b1))) { a1++; b1++; }
+    if (a0 === a1 && b0 === b1) return;
+    const word = /\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
+    const ta = A.slice(a0, a1).match(word) || [], tb = B.slice(b0, b1).match(word) || [];
+    const n = ta.length, m = tb.length;
+    if (!n || !m || n * m > DIFF_WORD_CELLS) { out.push(new DiffChange(a0, a1, b0, b1)); return; }
+    const w = m + 1, dp = new Uint32Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+        dp[i * w + j] = ta[i] === tb[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+    let i = 0, j = 0, pa = a0, pb = b0, cur = null;
+    const flush = () => { if (cur) { out.push(cur); cur = null; } };
+    while (i < n || j < m) {
+        if (i < n && j < m && ta[i] === tb[j]) { flush(); pa += ta[i].length; pb += tb[j].length; i++; j++; continue; }
+        if (!cur) cur = new DiffChange(pa, pa, pb, pb);
+        if (j >= m || (i < n && dp[(i + 1) * w + j] >= dp[i * w + j + 1])) { pa += ta[i].length; cur.toA = pa; i++; }
+        else { pb += tb[j].length; cur.toB = pb; j++; }
+    }
+    flush();
 }
 
 function buildLCSMatrix(a, b) {
@@ -10312,7 +10458,7 @@ function ghdHistoryTooltip(d) {
     // List all functions to export
     const functionsToExport = [
         diffGetToolId, diffGetData, diffSaveData, diffInit, diffOnInput, diffGetWidget, diffResultShowing, diffOnRender, diffSetView,
-        diffLoadCM, diffCMExtensions, diffCMTexts, diffCMChanged, diffCMSet, diffMountCM, diffStripeModel, diffStripeMount, diffStripeSchedule, diffStripeRender, diffStripeViewport, diffStripeCurrent, diffStripeCount, diffStripeGo, diffStripeStep, diffTidy, diffTidyInvisible, diffSyncScroll, computeDiff, buildLCSMatrix, backtrackDiff,
+        diffLoadCM, diffCMExtensions, diffCMTexts, diffCMChanged, diffCMSet, diffMountCM, diffStripeModel, diffStripeMount, diffStripeSchedule, diffStripeRender, diffStripeViewport, diffStripeCurrent, diffStripeCount, diffStripeGo, diffStripeStep, diffTidy, diffTidyInvisible, diffSyncScroll, computeDiff, buildLCSMatrix, backtrackDiff, diffLineMatches, diffUniqueAnchors, diffLcsLines, diffEditorChanges, diffWordChanges, DiffChange,
         diffRenderOutput, renderSplitView, renderUnifiedView, renderDiffLine, renderUnifiedLine, diffUpdateStats, diffCanon, diffInvisibleKinds, diffSegments, diffRows, diffShowInvisible, diffSegmentsHtml, diffInvisibleTitle,
         jwtGetToolId, jwtInit, jwtDecode, jwtBase64Decode, jwtSyntaxHighlight, jwtRenderClaims,
         jwtCopyPart, jwtLoadSample, jwtClear,
