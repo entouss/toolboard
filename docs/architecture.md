@@ -369,7 +369,11 @@ the table to schedule; Break this row down works on the row whose cell has the c
 own slack bands: given to the model with each row, and then put right on each bullet
 by `finish(result, target)`, a tool action's last word on what came back
 (`projAISquareUp`), so the square is the table's wherever it knows. A row it can
-only call not started keeps the model's square, which may come from the notes. Finance Planning does the same with a person's own money (`fpAI*`): the model reads every figure already worked out, with a few facts drawn from them (months of cash, savings rate, debt payments), and never sums; its prose ends with the note that it is an estimate, not advice (`finish`), and Sort expenses into sections uses the target in `parse` and `preview` to know the lines. An
+only call not started keeps the model's square, which may come from the notes. Finance Planning does the same with a person's own money (`fpAI*`): the model reads every figure already worked out, with a few facts drawn from them (months of cash, savings rate, debt payments), and never sums; its prose ends with the note that it is an estimate, not advice (`finish`), and Sort expenses into sections uses the target in `parse` and `preview` to know the lines. The Vacation Planner's ✨ works on the day looked at, else the trip,
+read from its own write-up without map links, routes, outfits or booking numbers (`vacAIText`); it never
+sets a time: Suggest things to do gets a length and a part of the day for each idea, and the planner
+puts it in the first free stretch there (`vacAIPlace`), and Check my plan starts from what the planner
+found — clashes, empty days, nights with no stay, what is not booked, the budget (`vacAIFacts`; `vacAI*`). An
 `apply` that returns `false` refuses, and the popup stays open. The Agenda Timer uses
 all of them: planning, **Draft an agenda…** asks what it is for and fills the plan by
 Replace the plan or Add to the plan; after a run, **Write-up** and **Action items**

@@ -57,14 +57,15 @@ ok('a tab a day, and the trip', JSON.stringify(await all('.vac-tab')) ===
     JSON.stringify(['Trip', '👥 People', '👕 Clothes', '✈️ Travel', '🏨 Stay', '🚢 Cruise', '📍 Places', '☑️ Lists', '🍽️ Meals', '💰 Budget', 'Fri, Jul 9', 'Sat, Jul 10', 'Sun, Jul 11', 'Mon, Jul 12']), JSON.stringify(await all('.vac-tab')));
 let p = await plan();
 ok('saved, with its name', p.name === 'Lake week' && p.start === D1 && p.end === D4 && Object.keys(p.days).length === 4);
-ok('every day starts with breakfast, lunch and dinner, as AM, XM and PM',
-    Object.values(p.days).every(d => JSON.stringify(d.blocks.map(b => [b.meal, b.title, b.kind, b.start, b.end])) ===
-        JSON.stringify([['am', 'Breakfast', 'food', 480, 540], ['xm', 'Lunch', 'food', 750, 810], ['pm', 'Dinner', 'food', 1110, 1200]])));
+ok('every day starts with getting ready, then breakfast, lunch and dinner, as AM, XM and PM, and ends the day',
+    Object.values(p.days).every(d => JSON.stringify(d.blocks.map(b => [b.meal || b.routine, b.title, b.kind, b.start, b.end])) ===
+        JSON.stringify([['ready', 'Getting ready', 'rest', 435, 480], ['am', 'Breakfast', 'food', 480, 540], ['xm', 'Lunch', 'food', 750, 810], ['pm', 'Dinner', 'food', 1110, 1200], ['end', 'Ending the day', 'rest', 1290, 1320]])),
+    JSON.stringify(Object.values(p.days)[0].blocks));
 const tfill = await page.evaluate((s) => { const m = document.querySelector(s + ' .vac-main').getBoundingClientRect(),
     g = document.querySelector(s + ' .vac-tcol:not(.vac-taxis) .vac-tgrid').getBoundingClientRect(); return m.bottom - g.bottom; }, W);
 ok('the Trip view’s hours fill the height too', tfill >= 0 && tfill < 17 + 8, String(tfill));
 ok('the Trip view shows every day side by side', (await all('.vac-thead')).length === 5 &&
-    (await page.$$(W + ' .vac-tcol .vac-block')).length === 12);
+    (await page.$$(W + ' .vac-tcol .vac-block')).length === 20);
 
 await tab('Fri, Jul 9');
 ok('a day: its date and its meals, tagged', await text('.vac-day-head b') === 'Friday, July 9' &&
@@ -76,7 +77,7 @@ ok('drawn at its time: 8 AM, two hours below 6 AM', top0 === 2 * px, String([top
 const fill = await page.evaluate((s) => { const m = document.querySelector(s + ' .vac-main').getBoundingClientRect(), g = document.querySelector(s + ' .vac-grid').getBoundingClientRect();
     return { gap: m.bottom - g.bottom, px: +document.querySelector(s + ' .vac-grid').dataset.px }; }, W);
 ok('the day’s hours stretch to fill the height there is', fill.px > 30 && fill.gap >= 0 && fill.gap < 17 + 12, JSON.stringify(fill));
-ok('with its time on it', /8:00\s?AM–9:00\s?AM/.test(await text('.vac-grid .vac-block .vac-b-time')));
+ok('with its time on it', /8:00\s?AM–9:00\s?AM/.test(await text(blockSel('Breakfast') + ' .vac-b-time')));
 ok('no route without places', !!(await page.$(W + ' .vac-route.vac-off')));
 
 // 3. Dragging.
@@ -109,7 +110,7 @@ const yAt = (min) => grid.y + (min - 360) * px / 60;
 await page.mouse.click(lane.x + 40, yAt(14 * 60 + 5));
 await page.waitForTimeout(150);
 let blocks = (await day(D1)).blocks;
-let added = blocks.find(x => !x.meal);
+let added = blocks.find(x => !x.meal && !x.routine);
 ok('a click on empty time adds an hour there', added && added.start === 840 && added.end === 900 && added.kind === 'activity', JSON.stringify(added));
 ok('and opens it, ready to name', await page.evaluate((s) => document.activeElement === document.querySelector(s), W + ' .vac-form [data-f="title"]'));
 await page.keyboard.type('Boat tour');
@@ -125,7 +126,7 @@ ok('dragging on empty time shows the block to be', !!(await page.$(W + ' .vac-gh
 await page.mouse.up();
 await page.waitForTimeout(150);
 blocks = (await day(D1)).blocks;
-const dragged = blocks.find(x => !x.meal && x.title === '');
+const dragged = blocks.find(x => !x.meal && !x.routine && x.title === '');
 ok('and adds one as long as the drag', dragged && dragged.start === 960 && dragged.end === 1080, JSON.stringify(dragged));
 await setVal('.vac-form [data-f="title"]', 'Swim');
 await setVal('.vac-form [data-f="kind"]', 'rest');
@@ -159,7 +160,8 @@ const lunch = find((await day(D1)).blocks, 'Lunch');
 ok('and Restore meals puts it back, at its time', lunch && lunch.meal === 'xm' && lunch.start === 750 && !(await page.$(W + ' .vac-restore')));
 ok('the header has no meal times of its own', !(await page.$(W + ' .vac-head .vac-btn:has-text("Meal")')));
 await tab('Meals');
-ok('the meal times are the trip’s, in a tab of their own', (await page.$$(W + ' .vac-main .vac-meal-row')).length === 3 &&
+ok('the meal times are the trip’s, in a tab of their own, getting ready first and ending the day last', JSON.stringify(await page.$$eval(W + ' .vac-main .vac-meal-row', rs => rs.map(x => x.dataset.k))) ===
+    JSON.stringify(['ready', 'am', 'xm', 'pm', 'end']) &&
     /1 day is missing a meal/.test(await text('.vac-main')) === false);
 await page.evaluate((s) => { document.querySelector(s).__kept = true; }, W + ' .vac-meal-row[data-k="am"]');
 await setVal('.vac-meal-row input[data-k="am"][data-f="start"]', '07:30');
@@ -333,7 +335,11 @@ ok('Bullet list shows the plan as Markdown', mdLines[0] === '# Lake week' &&
 ok('where you stay has a section of its own, its booking left out', md.includes('\n## Stay\n- 🏨 [1 Example Lane, Lakeside](https://www.google.com/maps/search/?api=1&query=' +
     encodeURIComponent('1 Example Lane, Lakeside') + ') · Fri, Jul 9 3:00') && md.includes('📞 +1 555 0100') && !md.includes('H-4410'), md.slice(md.indexOf('## Stay'), md.indexOf('## Stay') + 300));
 const fri = md.slice(md.indexOf('## Friday, July 9'), md.indexOf('## Saturday'));
-const friBlocks = fri.split('\n').filter(l => /^- \S+ \d/.test(l));
+const friReady = fri.split('\n').filter(l => /^- \S+ \d/.test(l))[0];
+const friEnd = fri.split('\n').filter(l => /^- \S+ \d/.test(l)).slice(-1)[0];
+const friBlocks = fri.split('\n').filter(l => /^- \S+ \d/.test(l)).slice(1, -1);
+ok('getting ready comes first, ending the day last, each with its own icon', /^- 🚿 7:15\s?AM–8:00\s?AM · Getting ready/.test(friReady) &&
+    /^- 🌙 9:30\s?PM–10:00\s?PM · Ending the day/.test(friEnd), friReady + ' / ' + friEnd);
 ok('each day’s blocks in time order, its meals tagged', JSON.stringify(friBlocks.map(l => l.split(' · ')[1])) ===
     JSON.stringify(['Breakfast (AM)', 'Lunch (XM)', 'Boat tour', 'Supper (PM)']), JSON.stringify(friBlocks));
 ok('with their times, each line starting with its icon, a meal’s its own', /^- ☕ 9:00\s?AM–10:30\s?AM · Breakfast \(AM\)/.test(friBlocks[0]) &&
@@ -344,7 +350,7 @@ ok('done marked ✓, and its notes under it, line by line', friBlocks[2].endsWit
     fri.includes(friBlocks[2] + '\n  - Bring the tickets\n  - Sunscreen\n'), fri);
 ok('the day’s route and its own list', /\n- 🗺️ Route for the day: \[Google Maps\]\(https:\/\/www\.google\.com\/maps\/dir\/\?api=1&origin=/.test(fri) &&
     fri.includes('- ☑️ To do:\n  - [ ] Pick up tickets at https://tickets.example.com/boat.'), fri);
-ok('a day of only meals is still there', /## Saturday, July 10\n- \S+ 7:30\s?AM/.test(md));
+ok('a day of only meals is still there', /## Saturday, July 10\n- \S+ 7:15\s?AM.*Getting ready.*\n- \S+ 7:30\s?AM/.test(md), md.slice(md.indexOf('## Saturday'), md.indexOf('## Saturday') + 200));
 ok('then the lists, ticked where done, an empty one left out', md.includes('## Packing\n- [ ] Passports and IDs (both)\n- [x] Phone chargers\n') &&
     md.includes('## To book\n') && !md.includes('## Snacks'));
 ok('it opens on the preview, the Markdown underneath', /Preview/.test(await text('.vac-out-view.vac-on')) &&
@@ -1069,6 +1075,8 @@ await page.evaluate(([i, d]) => {
     const p = vacDefaultPlan();
     Object.assign(p, { name: 'Test Trip', start: d[0], end: d[3] });
     vacEnsureDays(p);
+    Object.values(p.days).forEach(x => { x.blocks = x.blocks.filter(b => !b.routine); });   // set out without the routine
+    Object.values(p.days).forEach(x => x.blocks.forEach(b => { if (b.meal) b.place = { label: 'Corner Cafe', address: '8 Example Street' }; }));   // meals somewhere: clashes only
     p.days[d[0]].blocks = p.days[d[0]].blocks.filter(b => b.meal !== 'am');
     p.days[d[0]].blocks.push({ id: 'f1', kind: 'flight', title: '', start: 600, end: 840, flight: { number: 'EX 1', from: 'AAA', to: 'BBB', arrive: 840, arriveDay: 0, conf: 'FC-77' } },
         { id: 'a1', kind: 'activity', title: 'Early coffee', start: 420, end: 510 });
@@ -1196,6 +1204,7 @@ await page.evaluate(([i, d]) => {
     const p = vacDefaultPlan();
     Object.assign(p, { name: 'Budget Trip', start: d[0], end: d[3], currency: '€' });
     vacEnsureDays(p);
+    Object.values(p.days).forEach(x => { x.blocks = x.blocks.filter(b => !b.routine); });   // set out without the routine
     const home = { label: '', address: '9 Private Road, Hometown' }, inn = { label: 'Sea Inn', address: '4 Shore Way' };
     const museum = { label: 'Museum', address: '1 Art Street' }, cafe = { label: 'Cafe', address: '2 Bean Lane' };
     p.home = home;
@@ -1566,7 +1575,7 @@ await page.evaluate((i) => { const p = vacGetData(i);
     const ui = vacUiOf(i); ui.view = '2032-03-10'; vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
 const pkLeg = (await day(TD)).blocks.find(b => b.leg === 'out:drive');
 ok('the drive to the parking has a chip, though it cannot be timed', !!pkLeg && /parking/i.test(pkLeg.title) && (await text('.vac-grid .vac-gap[data-g="blk:' + pkLeg.id + '"]')) === '⏱ ?' &&
-    /The parking has no lot yet: set it in Travel › Parking/.test(await page.getAttribute(W + ' .vac-grid .vac-gap[data-g="blk:' + pkLeg.id + '"]', 'title')), JSON.stringify(pkLeg));
+    /The parking has no lot yet: say where it is/.test(await page.getAttribute(W + ' .vac-grid .vac-gap[data-g="blk:' + pkLeg.id + '"]', 'title')), JSON.stringify(pkLeg));
 await page.click(W + ' .vac-grid .vac-gap[data-g="blk:' + pkLeg.id + '"]');
 await page.waitForTimeout(80);
 await page.click(W + ' .vac-gap-goto');
@@ -1859,12 +1868,545 @@ spa = await sp('sa', W + ' .vac-tday');
 ok('in the Trip view too', spa[0], JSON.stringify(spa));
 await page.evaluate(([i, p]) => { vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, kept9]);
 
+// 10zd. Getting ready and ending the day: where you wake and where you sleep, home at either end.
+const kept10 = await plan();
+const R1 = '2034-06-01', R2 = '2034-06-02', R3 = '2034-06-03';
+const routineAt = () => page.evaluate((i) => { const p = vacGetData(i);
+    return Object.keys(p.days).sort().map(d => p.days[d].blocks.filter(b => b.routine).map(b => b.routine + '@' + vacPlaceName(b.place)).join(',')); }, id);
+await page.evaluate(([i, d]) => {
+    const p = vacDefaultPlan();
+    Object.assign(p, { name: 'Routine Trip', start: d[0], end: d[2] });
+    vacEnsureDays(p);
+    p.home = { label: 'Home', address: '1 Made-up Way' };
+    p.stays = [{ id: 'sa', place: { label: 'Inn A', address: '2 Example Road' }, inDate: d[0], inTime: 900, outDate: d[1], outTime: 600 },
+        { id: 'sb', place: { label: 'Inn B', address: '3 Example Road' }, inDate: d[1], inTime: 900, outDate: d[2], outTime: 600 }];
+    vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget'));
+}, [id, [R1, R2, R3]]);
+ok('getting ready where you woke, home on the first day; ending the day where you sleep, home on the last',
+    JSON.stringify(await routineAt()) === JSON.stringify(['ready@Home,end@Inn A', 'ready@Inn A,end@Inn B', 'ready@Inn B,end@Home']), JSON.stringify(await routineAt()));
+ok('each with its own icon', await page.evaluate((i) => { const p = vacGetData(i), bs = p.days['2034-06-01'].blocks.filter(b => b.routine);
+    return bs.map(b => vacBlockInfo(p, b).icon).join(''); }, id) === '🚿🌙');
+await page.evaluate((i) => { const p = vacGetData(i); p.stays[0].place = { label: 'Lodge', address: '9 Example Road' }; vacSaveData(i, p); }, id);
+ok('they follow a stay as it changes', JSON.stringify(await routineAt()) === JSON.stringify(['ready@Home,end@Lodge', 'ready@Lodge,end@Inn B', 'ready@Inn B,end@Home']), JSON.stringify(await routineAt()));
+await page.evaluate(([i, d]) => { const p = vacGetData(i); p.days[d].blocks.find(b => b.routine === 'end').place = { label: 'Friend’s flat', address: '' }; vacSaveData(i, p);
+    const q = vacGetData(i); q.stays[1].place = { label: 'Inn C', address: '4 Example Road' }; vacSaveData(i, q); }, [id, R2]);
+ok('a place set by hand is left alone; the rest follow', JSON.stringify(await routineAt()) === JSON.stringify(['ready@Home,end@Lodge', 'ready@Lodge,end@Friend’s flat', 'ready@Inn C,end@Home']), JSON.stringify(await routineAt()));
+await page.evaluate((i) => { const p = vacGetData(i); p.home = { label: 'New home', address: '5 Made-up Way' }; vacSaveData(i, p); }, id);
+ok('and home too', (await routineAt())[0] === 'ready@New home,end@Lodge' && (await routineAt())[2] === 'ready@Inn C,end@New home', JSON.stringify(await routineAt()));
+// The Meals tab sets their times and names, as a meal's.
+await page.evaluate(([i, d]) => { const p = vacGetData(i); p.days[d].blocks.find(b => b.routine === 'ready').start = 420; vacSaveData(i, p); }, [id, R3]);
+await tab('Meals');
+await setVal('.vac-meal-row input[data-k="ready"][data-f="start"]', '06:45');
+await setVal('.vac-meal-row input[data-k="end"][data-f="label"]', 'Winding down');
+let rp = await plan();
+ok('the Meals tab moves getting ready where it is still at its old time; one moved stays',
+    rp.days[R1].blocks.find(b => b.routine === 'ready').start === 405 && rp.days[R2].blocks.find(b => b.routine === 'ready').start === 405 &&
+    rp.days[R3].blocks.find(b => b.routine === 'ready').start === 420 && rp.routines.find(r => r.key === 'ready').end === 480, JSON.stringify(rp.routines));
+ok('and renames ending the day everywhere it still has its name', Object.values(rp.days).every(d => d.blocks.find(b => b.routine === 'end').title === 'Winding down'));
+await page.evaluate(([i, d]) => { const p = vacGetData(i); p.days[d].blocks = p.days[d].blocks.filter(b => b.routine !== 'end'); vacSaveData(i, p); vacUi.delete(i); vacUiOf(i).view = d;
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, R2]);
+ok('taken off a day, it stays off, and Restore meals offers it', !(await day(R2)).blocks.some(b => b.routine === 'end') && /Winding down/.test(await page.getAttribute(W + ' .vac-restore', 'title')));
+await page.click(W + ' .vac-restore');
+await page.waitForTimeout(80);
+ok('and puts it back, at its place', (await routineAt())[1] === 'ready@Lodge,end@Inn C', JSON.stringify(await routineAt()));
+ok('the calendar gives them no reminder', await page.evaluate((i) => { const t = vacIcs(vacGetData(i), { alarms: true }).text;
+    const p = vacGetData(i), b = p.days['2034-06-01'].blocks.find(x => x.routine === 'ready'), a = t.indexOf('UID:' + b.id + '@');
+    return a > 0 && !t.slice(a, t.indexOf('END:VEVENT', a)).includes('VALARM'); }, id));
+// A trip kept before they came in is given them once.
+const oldTrip = await page.evaluate(([i, d]) => {
+    const all = loadToolCustomizations(), p = vacDefaultPlan();
+    Object.assign(p, { name: 'Old Trip', start: d[0], end: d[1] });
+    vacEnsureDays(p);
+    Object.values(p.days).forEach(x => { x.blocks = x.blocks.filter(b => !b.routine); });
+    delete p.routines; delete p.routinesAdded;
+    all[i].vacPlan = JSON.parse(JSON.stringify(p)); saveToolCustomizations(all);
+    const a = vacGetData(i), b = vacGetData(i);
+    const ids = (q) => Object.keys(q.days).sort().map(dd => q.days[dd].blocks.filter(x => x.routine).map(x => x.id).join(','));
+    vacSaveData(i, a);
+    const c = vacGetData(i); c.days[d[0]].blocks = c.days[d[0]].blocks.filter(x => x.routine !== 'ready'); vacSaveData(i, c);
+    return { first: ids(a), again: JSON.stringify(ids(a)) === JSON.stringify(ids(b)), after: ids(vacGetData(i)) };
+}, [id, [R1, R2]]);
+ok('a trip kept before them gets both on each day, the same on every reading', JSON.stringify(oldTrip.first) === JSON.stringify(['ready-' + R1 + ',end-' + R1, 'ready-' + R2 + ',end-' + R2]) && oldTrip.again, JSON.stringify(oldTrip));
+ok('and once saved, one taken off stays off', JSON.stringify(oldTrip.after) === JSON.stringify(['end-' + R1, 'ready-' + R2 + ',end-' + R2]), JSON.stringify(oldTrip.after));
+await page.evaluate(([i, p]) => { vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, kept10]);
+
+// 10ze. Moving the whole trip, and swapping or moving a day.
+const kept11 = await plan();
+const M1 = '2035-08-01', M2 = '2035-08-02', M3 = '2035-08-03';
+await page.evaluate(([i, d]) => {
+    const p = vacDefaultPlan();
+    Object.assign(p, { name: 'Move Trip', start: d[0], end: d[2] });
+    vacEnsureDays(p);
+    p.home = { label: 'Home', address: '1 Made-up Way' };
+    p.people = [{ id: 'u1', name: 'A', color: '#27ae60' }];
+    p.stays = [{ id: 'st', place: { label: 'Inn', address: '2 Example Road' }, inDate: d[0], inTime: 900, outDate: d[2], outTime: 600 }];
+    p.parking = [{ id: 'pk', lot: { label: 'Lot', address: '3 Field' }, fromDate: d[0], fromTime: null, toDate: d[2], toTime: null }];
+    p.rentals = [{ id: 'rn', company: 'Example Cars', pickPlace: { label: 'Counter', address: '4 Car Way' }, pickDate: d[0], pickTime: null, dropDate: d[2], dropTime: null }];
+    p.cruises = [{ id: 'cr', ship: 'Example Wave', boardDate: d[1], boardTime: 780, leaveDate: d[2], days: {} }];
+    p.cruises[0].days[d[1]] = { port: null };
+    p.extras = [{ id: 'x1', label: 'Snacks', cat: 'food', date: d[1], cost: '$10', paid: false }];
+    p.ignoredWarnings = ['twostays:' + d[1]];
+    p.days[d[0]].blocks.push({ id: 'fo', kind: 'flight', title: '', start: 600, end: 720, flight: { number: 'EX 9', from: 'AAA', to: 'BBB', arrive: 720, arriveDay: 0 } });
+    p.days[d[1]].label = 'Hike day';
+    p.days[d[1]].list = [{ text: 'Boots', done: false }];
+    p.days[d[1]].blocks.push({ id: 'hk', kind: 'activity', title: 'Hike', start: 600, end: 720, place: { label: 'Trail', address: '5 Hill Road' } },
+        { id: 'pc', kind: 'food', title: 'Picnic', start: 720, end: 780, link: 'hk', linkGap: 0 });
+    p.days[d[2]].label = 'Town day';
+    p.days[d[2]].blocks.push({ id: 'mu', kind: 'activity', title: 'Museum', start: 840, end: 900 });
+    p.journeys = { out: { driveMin: 30, shuttleMin: 15, transferMode: 'taxi', transferMin: 20 } };
+    vacJourneyApplyTo(p, 'out');
+    vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget'));
+}, [id, [M1, M2, M3]]);
+await page.click(W + ' .vac-move-btn');
+await page.waitForTimeout(80);
+ok('Move trip opens a box with the new dates to pick', !!(await page.$(W + ' .vac-move .vac-move-start')) && /already|where it is now/.test(await text('.vac-move-what')) &&
+    await page.getAttribute(W + ' .vac-move-go', 'disabled') !== null);
+await page.click(W + ' .vac-move-nudge[data-d="7"]');
+await page.click(W + ' .vac-move-nudge[data-d="1"]');
+await page.waitForTimeout(80);
+ok('the quick buttons move the start, and it says where to', await page.inputValue(W + ' .vac-move-start') === '2035-08-09' &&
+    /→ Thu, Aug 9 – Sat, Aug 11, 8 days later/.test((await text('.vac-move-what')).replace(/\s+/g, ' ')), await text('.vac-move-what'));
+const movedBefore = await plan();
+await page.click(W + ' .vac-move-go');
+await page.waitForTimeout(150);
+const mv = await page.evaluate((i) => { const p = vacGetData(i);
+    return { start: p.start, end: p.end, days: Object.keys(p.days).sort(), stay: p.stays[0].inDate + '>' + p.stays[0].outDate, park: p.parking[0].fromDate + '>' + p.parking[0].toDate,
+        rent: p.rentals[0].pickDate + '>' + p.rentals[0].dropDate, cruise: p.cruises[0].boardDate + '>' + p.cruises[0].leaveDate + ' ' + Object.keys(p.cruises[0].days).join(),
+        extra: p.extras[0].date, ign: p.ignoredWarnings.join(), label: p.days['2035-08-10'].label, list: p.days['2035-08-10'].list.length,
+        times: p.days['2035-08-10'].blocks.filter(b => b.id === 'hk' || b.id === 'pc').map(b => b.id + b.start + (b.link || '')).join(),
+        outfits: Object.entries(p.days).every(([d, x]) => x.outfits.every(r => !/^o\|/.test(r.id) || r.id.startsWith('o|' + d + '|'))),
+        legs: Object.entries(p.days).flatMap(([d, x]) => x.blocks.filter(b => b.leg).map(b => b.leg + (vacLegEdited(b, d) ? '!' : ''))).join(),
+        flight: Object.keys(p.days).find(d => p.days[d].blocks.some(b => b.id === 'fo')) }; }, id);
+ok('everything moves with the trip: days, stays, parking, rental, cruise, costs and ignored clashes', mv.start === '2035-08-09' && mv.end === '2035-08-11' &&
+    JSON.stringify(mv.days) === JSON.stringify(['2035-08-09', '2035-08-10', '2035-08-11']) && mv.stay === '2035-08-09>2035-08-11' && mv.park === '2035-08-09>2035-08-11' &&
+    mv.rent === '2035-08-09>2035-08-11' && mv.cruise === '2035-08-10>2035-08-11 2035-08-10' && mv.extra === '2035-08-10' && mv.ign === 'twostays:2035-08-10', JSON.stringify(mv));
+ok('each day keeps its label, list, clothes, times and links', mv.label === 'Hike day' && mv.list === 1 && mv.outfits && mv.times === 'hk600,pc720hk' && mv.flight === '2035-08-09', JSON.stringify(mv));
+ok('and getting there and back is still the planner’s, nothing changed by hand', mv.legs.length > 0 && !mv.legs.includes('!'), mv.legs);
+ok('the box closes', !(await page.$(W + ' .vac-move')));
+await page.evaluate(() => document.activeElement && document.activeElement.blur());
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(500);
+ok('one undo puts it all back', JSON.stringify(await plan()) === JSON.stringify(movedBefore), (await plan()).start);
+await page.keyboard.press('Control+y');
+await page.waitForTimeout(500);
+if ((await plan()).start !== '2035-08-09') await page.evaluate((i) => { const p = vacGetData(i); vacShiftTrip(p, 8); vacSaveData(i, p); }, id);
+// Move day: swap two days.
+await page.evaluate((i) => { vacUiOf(i).view = '2035-08-10'; vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
+ok('a day has Move day, offering to swap with or move to each other day', JSON.stringify(await page.$$eval(W + ' .vac-moveday optgroup', gs => gs.map(g => g.label + ':' + g.children.length))) ===
+    JSON.stringify(['Swap with:2', 'Move to:2']));
+await page.selectOption(W + ' .vac-moveday', 'swap:2035-08-11');
+await page.waitForTimeout(150);
+const sw = await page.evaluate((i) => { const p = vacGetData(i), t = (d) => p.days[d].blocks.filter(b => !b.routine).map(b => b.title || b.kind).sort().join(',');
+    return { a: t('2035-08-10'), b: t('2035-08-11'), la: p.days['2035-08-10'].label, lb: p.days['2035-08-11'].label, list: p.days['2035-08-11'].list.length,
+        routine: ['2035-08-10', '2035-08-11'].map(d => p.days[d].blocks.filter(b => b.routine).map(b => b.routine + '@' + vacPlaceName(b.place)).join()).join(' | '),
+        link: (p.days['2035-08-11'].blocks.find(b => b.id === 'pc') || {}).link }; }, id);
+ok('swapped, the two days trade their blocks, labels and lists', sw.a === 'Breakfast,Dinner,Lunch,Museum' && /Hike,Lunch,Picnic/.test(sw.b) && sw.la === 'Town day' && sw.lb === 'Hike day' && sw.list === 1, JSON.stringify(sw));
+ok('linked blocks stay linked, and getting ready and ending the day stay with their day', sw.link === 'hk' && sw.routine === 'ready@Inn,end@Inn | ready@Inn,end@Home', JSON.stringify(sw));
+ok('and the other day opens', await text('.vac-day-head b') === 'Saturday, August 11');
+// Move day: move what is planned to another day, which keeps its own.
+await page.selectOption(W + ' .vac-moveday', 'move:2035-08-09');
+await page.waitForTimeout(150);
+const md2 = await page.evaluate((i) => { const p = vacGetData(i), t = (d) => p.days[d].blocks.filter(b => !b.routine).map(b => b.title || b.kind).sort().join(',');
+    return { from: t('2035-08-11'), to: t('2035-08-09'), lto: p.days['2035-08-09'].label, lfrom: p.days['2035-08-11'].label || '', flightStays: p.days['2035-08-09'].blocks.some(b => b.id === 'fo'),
+        legs: p.days['2035-08-09'].blocks.filter(b => b.leg).length }; }, id);
+ok('moved, the other day gets its blocks and label, beside its own flight and getting there', /Hike/.test(md2.to) && /Picnic/.test(md2.to) && md2.lto === 'Hike day' && md2.flightStays && md2.legs > 0, JSON.stringify(md2));
+ok('and the day left starts again with its meals', md2.from === 'Breakfast,Dinner,Lunch' && md2.lfrom === '', JSON.stringify(md2));
+ok('one meal of each where the other day’s were as they came', ['Breakfast', 'Lunch', 'Dinner'].every(m => md2.to.split(',').filter(x => x === m).length <= 1), md2.to);
+await page.evaluate(([i, p]) => { vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, kept11]);
+
+// 10zf. A car rental's pick-up and return, from the flights until changed by hand.
+const kept12 = await plan();
+const C1 = '2036-02-01', C2 = '2036-02-02', C3 = '2036-02-03';
+const rentOf = () => page.evaluate((i) => (vacGetData(i).rentals || []).map(r => [r.pickDate, r.pickTime, r.dropDate, r.dropTime]), id);
+const setFlight = (fid, f) => page.evaluate(([i, fid, f]) => { const p = vacGetData(i);
+    Object.values(p.days).forEach(d => d.blocks.filter(b => b.id === fid).forEach(b => { Object.assign(b, f.b || {}); Object.assign(b.flight, f.flight || {}); })); vacSaveData(i, p); }, [id, fid, f]);
+await page.evaluate(([i, d]) => {
+    const p = vacDefaultPlan();
+    Object.assign(p, { name: 'Rental Trip', start: d[0], end: d[2] });
+    vacEnsureDays(p);
+    p.days[d[0]].blocks.push({ id: 'go', kind: 'flight', title: '', start: 600, end: 720, flight: { number: 'EX 1', from: 'AAA', to: 'BBB', arrive: 720, arriveDay: 0 } });
+    p.days[d[2]].blocks.push({ id: 'bk', kind: 'flight', title: '', start: 900, end: 1020, flight: { number: 'EX 2', from: 'BBB', to: 'AAA', arrive: 1020, arriveDay: 0 } });
+    vacSaveData(i, p); vacUi.delete(i); const ui = vacUiOf(i); ui.view = 'travel'; ui.travelTab = 'rental';
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget'));
+}, [id, [C1, C2, C3]]);
+await page.click(W + ' button[onclick="vacRentalAdd(this)"]');
+await page.waitForTimeout(150);
+ok('a new rental is picked up half an hour after the first flight lands, and returned in time for the last',
+    JSON.stringify(await rentOf()) === JSON.stringify([[C1, 750, C3, 745]]), JSON.stringify(await rentOf()));
+ok('its card says where the times come from', /From Flight EX 1, landing 12:00\s?PM, and 30 min to get out/.test(await text('.vac-rental-from[data-at="pick"]')) &&
+    /From Flight EX 2, taking off 3:00\s?PM: 2 h at the airport, 20 min shuttle, 15 min to return it/.test(await text('.vac-rental-from[data-at="drop"]')) &&
+    await page.inputValue(W + ' .vac-rental-card [data-f="pickTime"]') === '12:30', await text('.vac-rental-from[data-at="drop"]'));
+await setFlight('go', { b: { end: 780 }, flight: { arrive: 780 } });
+await setFlight('bk', { b: { start: 960, end: 1080 }, flight: { arrive: 1080 } });
+ok('they follow the flights as they change', JSON.stringify(await rentOf()) === JSON.stringify([[C1, 810, C3, 805]]), JSON.stringify(await rentOf()));
+await page.evaluate((i) => { vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
+await setVal('.vac-rental-card [data-f="pickTime"]', '14:00');
+ok('a time typed is kept, and no longer said to be the flight’s', (await rentOf())[0][1] === 840 && (await text('.vac-rental-from[data-at="pick"]')) === '', await text('.vac-rental-from[data-at="pick"]'));
+await setFlight('go', { b: { end: 690 }, flight: { arrive: 690 } });
+ok('a flight changed after leaves it; the return still follows its own', JSON.stringify(await rentOf()) === JSON.stringify([[C1, 840, C3, 805]]), JSON.stringify(await rentOf()));
+await page.evaluate((i) => { vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
+await setVal('.vac-rental-card [data-f="pickTime"]', '');
+ok('emptied, it takes the flight’s again, and the card shows it', (await rentOf())[0][1] === 720 && await page.inputValue(W + ' .vac-rental-card [data-f="pickTime"]') === '12:00', JSON.stringify(await rentOf()));
+const movedRent = await page.evaluate((i) => { const p = vacGetData(i); vacShiftTrip(p, 2); vacSaveData(i, p);
+    const q = vacGetData(i); q.days['2036-02-05'].blocks.find(b => b.id === 'bk').start = 900; vacSaveData(i, q); return (vacGetData(i).rentals || [])[0]; }, id);
+ok('moved with the trip, they go on following the flights', movedRent.pickDate === '2036-02-03' && movedRent.pickTime === 720 && movedRent.dropDate === '2036-02-05' && movedRent.dropTime === 745, JSON.stringify(movedRent));
+// Rentals kept before: one with no times takes them; one put on another day, or with times, is left.
+const older = await page.evaluate(([i, d]) => {
+    const all = loadToolCustomizations(), p = JSON.parse(JSON.stringify(all[i].vacPlan));
+    Object.assign(p, { start: d[0], end: d[2] });
+    p.days = {}; vacEnsureDays(p);
+    p.days[d[0]].blocks.push({ id: 'go', kind: 'flight', title: '', start: 600, end: 720, flight: { number: 'EX 1', from: 'AAA', to: 'BBB', arrive: 720, arriveDay: 0 } });
+    p.days[d[2]].blocks.push({ id: 'bk', kind: 'flight', title: '', start: 900, end: 1020, flight: { number: 'EX 2', from: 'BBB', to: 'AAA', arrive: 1020, arriveDay: 0 } });
+    p.rentals = [{ id: 'a', pickDate: d[0], pickTime: null, dropDate: d[2], dropTime: null },
+        { id: 'b', pickDate: d[1], pickTime: null, dropDate: d[1], dropTime: null },
+        { id: 'c', pickDate: d[0], pickTime: 900, dropDate: d[2], dropTime: 600 }];
+    all[i].vacPlan = p; saveToolCustomizations(all);
+    return vacGetData(i).rentals.map(r => [r.id, r.pickDate, r.pickTime, r.dropDate, r.dropTime].join(' '));
+}, [id, [C1, C2, C3]]);
+ok('a rental kept with no times takes the flights’; one on a day of its own, or with times, is left alone', JSON.stringify(older) ===
+    JSON.stringify(['a ' + C1 + ' 750 ' + C3 + ' 745', 'b ' + C2 + '  ' + C2 + ' ', 'c ' + C1 + ' 900 ' + C3 + ' 600']), JSON.stringify(older));
+const noFlight = await page.evaluate(([i, d]) => {
+    const p = vacDefaultPlan(); Object.assign(p, { name: 'No Flights', start: d[0], end: d[2] }); vacEnsureDays(p);
+    p.rentals = [{ id: 'n', pickDate: d[0], pickTime: null, dropDate: d[2], dropTime: null }];
+    vacSaveData(i, p); const r = vacGetData(i).rentals[0]; return [r.pickDate, r.pickTime, r.dropDate, r.dropTime, vacRentalFromHtml(vacGetData(i), r, 'pick')];
+}, [id, [C1, C2, C3]]);
+ok('with no flights, a rental keeps the trip’s first and last days and no times', JSON.stringify(noFlight) === JSON.stringify([C1, null, C3, null, '']), JSON.stringify(noFlight));
+await page.evaluate(([i, p]) => { vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, kept12]);
+
+// 10zg. The parking lot, set where getting there and back need it.
+const kept13 = await plan();
+const P1 = '2037-03-01', P3 = '2037-03-03';
+await page.evaluate(([i, d]) => {
+    const p = vacDefaultPlan();
+    Object.assign(p, { name: 'Lot Trip', start: d[0], end: d[1] });
+    vacEnsureDays(p);
+    p.home = { label: 'Home', address: '1 Made-up Way' };
+    p.stays = [{ id: 'st', place: { label: 'Inn', address: '2 Example Road' }, inDate: d[0], inTime: 900, outDate: d[1], outTime: 600 }];
+    p.days[d[0]].blocks.push({ id: 'go', kind: 'flight', title: '', start: 720, end: 840, flight: { number: 'EX 3', from: 'AAA', to: 'BBB', arrive: 840, arriveDay: 0 } });
+    p.days[d[1]].blocks.push({ id: 'bk', kind: 'flight', title: '', start: 900, end: 1020, flight: { number: 'EX 4', from: 'BBB', to: 'AAA', arrive: 60, arriveDay: 1 } });
+    p.journeys = { out: { driveMin: 30 }, back: { driveMin: 30 } };
+    vacSaveData(i, p); vacUi.delete(i); const ui = vacUiOf(i); ui.view = 'travel'; ui.travelTab = 'out';
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget'));
+}, [id, [P1, P3]]);
+ok('with a flight and no parking, getting there offers Park at the airport on the drive', !!(await page.$(W + ' .vac-j-drive .vac-park-airport')) && !(await page.$(W + ' .vac-j-park')));
+await page.click(W + ' .vac-park-airport');
+await page.waitForTimeout(120);
+let pkNow = (await plan()).parking;
+ok('pressed, parking is added from the flight there to the day the flight back lands', pkNow.length === 1 && pkNow[0].fromDate === P1 && pkNow[0].toDate === '2037-03-04' && pkNow[0].lot === null, JSON.stringify(pkNow));
+ok('and getting there goes by the lot, asking where it is', !!(await page.$(W + ' .vac-j-park .vac-jlot')) && !(await page.$(W + ' .vac-park-airport')) &&
+    /Drive to the parking/.test(await text('.vac-j-drive')), await text('.vac-j-drive'));
+await page.click(W + ' .vac-journey button[onclick="vacJourneyApply(this)"]');
+await page.waitForTimeout(150);
+await page.evaluate(([i, d]) => { vacUiOf(i).view = d; vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, P1]);
+const lotChip = await page.evaluate((s) => { const b = Array.from(document.querySelectorAll(s + ' .vac-gap-missing')).find(c => /no lot/.test(c.title)); return b ? b.dataset.g : null; }, W);
+ok('on the day, the drive to a lot not set has a chip saying so', !!lotChip, String(lotChip));
+await page.click(W + ' .vac-gap-missing[data-g="' + lotChip + '"]');
+await page.waitForTimeout(100);
+ok('opened, it asks where the lot is', !!(await page.$(W + ' .vac-gap-pop .vac-gap-lot')));
+await page.fill(W + ' .vac-gap-pop .vac-gap-lot', 'Lot Z, 7 Field Road');
+await page.dispatchEvent(W + ' .vac-gap-pop .vac-gap-lot', 'change');
+await page.waitForTimeout(150);
+const afterLot = await page.evaluate(([i, d]) => { const p = vacGetData(i);
+    return { lot: vacPlaceText(p.parking[0].lot), drive: (p.days[d].blocks.find(b => b.leg === 'out:drive') || {}).title, chip: vacDriveChips(p, d).filter(g => g.missing).length }; }, [id, P1]);
+ok('set there, the parking has its lot and the drive on the schedule goes to it', /Lot Z/.test(afterLot.lot) && /Lot Z/.test(afterLot.drive || '') && afterLot.chip === 0, JSON.stringify(afterLot));
+await page.evaluate((i) => { const p = vacGetData(i); p.parking[0].lot = null; vacSaveData(i, p); const ui = vacUiOf(i); ui.view = 'travel'; ui.travelTab = 'back';
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
+ok('getting back asks for it too', !!(await page.$(W + ' .vac-j-park .vac-jlot')));
+await page.fill(W + ' .vac-j-park .vac-jlot', 'Lot Y, 8 Field Road');
+await page.dispatchEvent(W + ' .vac-j-park .vac-jlot', 'change');
+await page.waitForTimeout(150);
+ok('set from getting back, the box goes, the step names the lot and the drive home has directions', !(await page.$(W + ' .vac-jlot')) && /Lot Y/.test(await text('.vac-j-park')) &&
+    !!(await page.$(W + ' .vac-j-drive a[href*="google.com/maps/dir"]')), await text('.vac-j-park'));
+await page.evaluate(([i, p]) => { vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, kept13]);
+
+// 10zh. Places: a type each, grouped by type, and put in any order.
+const kept14 = await plan();
+await page.evaluate((i) => {
+    const p = vacDefaultPlan();
+    Object.assign(p, { name: 'Place Trip', start: '2037-04-01', end: '2037-04-02' });
+    vacEnsureDays(p);
+    p.places = [
+        { id: 'a', label: 'Zed Diner', address: '1 Example Row' },
+        { id: 'b', label: 'Art Hall', address: '2 Example Row', type: 'sight' },
+        { id: 'c', label: 'Mid Cafe', address: '3 Example Row', type: 'food' }
+    ];
+    vacSaveData(i, p); vacUi.delete(i); vacUiOf(i).view = 'places';
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget'));
+}, id);
+const names = () => all('.vac-place .vac-pname').then(l => l.map(t => t.split(/\d/)[0].trim()));
+const types = async () => (await plan()).places.map(p => p.label + ':' + (p.type || '-'));
+ok('each place has a type to pick; one with none shows Other', JSON.stringify(await page.$$eval(W + ' .vac-place .vac-ptype', s => s.map(x => x.value))) === '["other","sight","food"]');
+await page.selectOption(W + ' .vac-place .vac-ptype[data-i="0"]', 'food');
+await page.waitForTimeout(120);
+ok('picked on its row, it is kept', JSON.stringify(await types()) === '["Zed Diner:food","Art Hall:sight","Mid Cafe:food"]', JSON.stringify(await types()));
+await page.fill(W + ' .vac-np-label', 'Pier Shop');
+await page.fill(W + ' .vac-np-addr', '4 Example Row');
+await page.selectOption(W + ' .vac-np-type', 'shopping');
+await page.click(W + ' .vac-add-place .vac-btn');
+await page.waitForTimeout(120);
+ok('a place added takes the type chosen', (await types())[3] === 'Pier Shop:shopping');
+await page.click(W + ' .vac-pedit-btn[data-i="1"]');
+await page.selectOption(W + ' .vac-pedit .vac-pe-type', 'activity');
+await page.click(W + ' .vac-pedit .vac-btn');
+await page.waitForTimeout(120);
+ok('changing only the type, in the edit, keeps it', (await types())[1] === 'Art Hall:activity');
+await page.click(W + ' .vac-pedit-btn[data-i="1"]');
+await page.fill(W + ' .vac-pedit .vac-pe-label', 'Art Hall Two');
+await page.click(W + ' .vac-pedit .vac-btn');
+await page.waitForTimeout(120);
+ok('changing its name keeps its type', (await types())[1] === 'Art Hall Two:activity', JSON.stringify(await types()));
+
+// Grouped.
+ok('not grouped, they show as listed', JSON.stringify(await names()) === '["Zed Diner","Art Hall Two","Mid Cafe","Pier Shop"]', JSON.stringify(await names()));
+await page.check(W + ' .vac-pgroup-on');
+await page.waitForTimeout(120);
+ok('Group by type gives a heading a type, in the types’ order, none for a type with nothing',
+    JSON.stringify(await all('.vac-pgroup')) === JSON.stringify(['🍽️ Food & drink 2', '🎟️ Activities 1', '🛍️ Shopping 1']), JSON.stringify(await all('.vac-pgroup')));
+ok('each type’s places in the list’s order', JSON.stringify(await names()) === '["Zed Diner","Mid Cafe","Art Hall Two","Pier Shop"]');
+ok('and it is kept with the trip', (await plan()).placesGrouped === true);
+ok('the places offered when naming one follow it, after the stays', JSON.stringify(await page.$$eval(W + ' .vac-places-list option', o => o.map(x => x.value))) ===
+    '["Zed Diner","Mid Cafe","Art Hall Two","Pier Shop"]');
+
+// Dragged.
+await page.dragAndDrop(W + ' .vac-pdrag[data-i="3"]', W + ' .vac-place[data-i="0"]', { targetPosition: { x: 40, y: 3 } });
+await page.waitForTimeout(150);
+ok('dragged onto a place of another type, it goes there and takes that type', JSON.stringify(await types()) ===
+    '["Pier Shop:food","Zed Diner:food","Art Hall Two:activity","Mid Cafe:food"]', JSON.stringify(await types()));
+await page.dragAndDrop(W + ' .vac-pdrag[data-i="0"]', W + ' .vac-pgroup[data-type="activity"]');
+await page.waitForTimeout(150);
+ok('dropped on a type’s heading, it goes to the top of that type', JSON.stringify(await types()) ===
+    '["Zed Diner:food","Pier Shop:activity","Art Hall Two:activity","Mid Cafe:food"]', JSON.stringify(await types()));
+await page.evaluate(() => undoLast());
+await page.waitForTimeout(250);
+ok('Undo puts it back', (await types())[0] === 'Pier Shop:food');
+
+// Keyboard.
+await page.focus(W + ' .vac-pdrag[data-i="3"]');
+await page.keyboard.press('Alt+ArrowUp');
+await page.waitForTimeout(150);
+ok('Alt+↑ moves it up within its type', JSON.stringify(await names()) === '["Pier Shop","Mid Cafe","Zed Diner","Art Hall Two"]', JSON.stringify(await names()));
+ok('and the handle keeps the focus', await page.evaluate(() => document.activeElement.classList.contains('vac-pdrag') && document.activeElement.dataset.i === '1'));
+await page.keyboard.press('Alt+ArrowUp');
+await page.keyboard.press('Alt+ArrowUp');
+await page.waitForTimeout(150);
+ok('at the top of its type it stays in it', JSON.stringify(await names()) === '["Mid Cafe","Pier Shop","Zed Diner","Art Hall Two"]', JSON.stringify(await names()));
+
+// Not grouped, and sorted.
+await page.uncheck(W + ' .vac-pgroup-on');
+await page.waitForTimeout(120);
+await page.dragAndDrop(W + ' .vac-pdrag[data-i="3"]', W + ' .vac-place[data-i="0"]', { targetPosition: { x: 40, y: 3 } });
+await page.waitForTimeout(150);
+ok('not grouped, a drag moves it and its type stays', JSON.stringify(await types()) ===
+    '["Zed Diner:food","Mid Cafe:food","Pier Shop:food","Art Hall Two:activity"]', JSON.stringify(await types()));
+await page.click(W + ' .vac-place[data-i="3"] .vac-pdrag');
+await page.keyboard.press('Alt+ArrowDown');
+await page.waitForTimeout(100);
+ok('Alt+↓ at the bottom does nothing', (await names())[3] === 'Art Hall Two');
+await page.evaluate((i) => { const p = vacGetData(i); p.places.reverse(); vacSaveData(i, p); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
+await page.click(W + ' .vac-psort');
+await page.waitForTimeout(120);
+ok('Sort A–Z puts them in order of name', JSON.stringify(await names()) === '["Art Hall Two","Mid Cafe","Pier Shop","Zed Diner"]', JSON.stringify(await names()));
+// The schedules show what kind of place a block is at.
+const icons = await page.evaluate((i) => {
+    const p = vacGetData(i), d = p.days['2037-04-01'], at = (n) => vacCopyPlace(p.places.find(x => x.label === n));
+    p.places.find(x => x.label === 'Art Hall Two').type = 'sight';
+    p.places.push({ id: 'st', label: 'Bay Inn', address: '9 Example Row', type: 'stay' });
+    d.blocks.push({ id: 'ic1', kind: 'activity', title: 'Gallery', start: 600, end: 660, place: at('Art Hall Two') },
+        { id: 'ic2', kind: 'activity', title: 'Walk', start: 900, end: 960, place: at('Bay Inn') },
+        { id: 'ic3', kind: 'rest', title: 'Nap', start: 990, end: 1020 });
+    d.blocks.find(b => b.meal === 'xm').place = at('Mid Cafe');
+    vacSaveData(i, p); vacUiOf(i).view = '2037-04-01'; vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget'));
+    const q = vacGetData(i), info = (id) => vacBlockInfo(q, q.days['2037-04-01'].blocks.find(b => b.id === id)).icon;
+    return { gallery: info('ic1'), walk: info('ic2'), nap: info('ic3'), lunch: vacBlockInfo(q, q.days['2037-04-01'].blocks.find(b => b.meal === 'xm')).icon };
+}, id);
+ok('a block at a typed place shows its type; at a stay or nowhere, its kind; a meal its own', icons.gallery === '🏛️' && icons.walk === '🎟️' &&
+    icons.nap === '🛏️' && icons.lunch === '🥪', JSON.stringify(icons));
+ok('on the day', /^🏛️ Gallery/.test((await all('.vac-block[data-id="ic1"] .vac-b-title'))[0] || ''), JSON.stringify(await all('.vac-block[data-id="ic1"] .vac-b-title')));
+await page.evaluate((i) => { vacUiOf(i).view = 'trip'; vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
+ok('and in the Trip view', (await page.textContent(W + ' .vac-block[data-id="ic1"]')).includes('🏛️'));
+ok('and in the bullet list', await page.evaluate((i) => /🏛️ 10:00 AM–11:00 AM · Gallery/.test(vacMarkdown(vacGetData(i), {})), id));
+await page.evaluate((i) => { const p = vacGetData(i); p.places.find(x => x.label === 'Art Hall Two').type = 'outdoors'; vacSaveData(i, p); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, id);
+ok('changing the place’s type changes it', (await page.textContent(W + ' .vac-block[data-id="ic1"]')).includes('🌳'));
+await page.evaluate(([i, p]) => { vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, kept14]);
+
+// 10zi. Breakfast, lunch or dinner with no place: one row a day, the meals not marked.
+const kept15 = await plan();
+const N1 = '2038-05-01', N2 = '2038-05-02';
+await page.evaluate(([i, d]) => {
+    const p = vacDefaultPlan();
+    Object.assign(p, { name: 'Meal Trip', start: d[0], end: d[1] });
+    vacEnsureDays(p);
+    const cafe = { label: 'Corner Cafe', address: '8 Example Street' };
+    p.days[d[0]].blocks.find(b => b.meal === 'xm').place = cafe;
+    p.days[d[1]].blocks.forEach(b => { if (b.meal) b.place = cafe; });
+    p.days[d[1]].blocks.find(b => b.meal === 'pm').place = null;
+    p.days[d[1]].blocks.find(b => b.meal === 'pm').title = 'Farewell dinner';
+    p.stays = [{ id: 'sm', place: { label: 'Bay Inn', address: '9 Example Row' }, inDate: d[0], inTime: null, outDate: d[1], outTime: null }];
+    vacSaveData(i, p); vacUi.delete(i); vacUiOf(i).view = d[0];
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget'));
+}, [id, [N1, N2]]);
+const soft = () => page.evaluate((i) => vacWarnings(vacGetData(i)).active.filter(w => w.soft).map(w => w.key + ' :: ' + w.text), id);
+ok('a day’s meals with no place are one row, named in time order', JSON.stringify(await soft()) ===
+    JSON.stringify(['noplace:' + N1 + '|am,pm :: Breakfast and Dinner have no place yet', 'noplace:' + N2 + '|pm :: Farewell dinner has no place yet']),
+    JSON.stringify(await soft()));
+ok('the header counts them, and says what they are', (await text('.vac-warn-btn')).trim() === '⚠️ 2' &&
+    /2 days have a meal with no place/.test(await page.getAttribute(W + ' .vac-warn-btn', 'title')), await page.getAttribute(W + ' .vac-warn-btn', 'title'));
+ok('the meals are not marked as clashing', !(await page.$(W + ' .vac-grid .vac-block.vac-warned')));
+await page.click(W + ' .vac-warn-btn');
+await page.waitForTimeout(80);
+ok('the panel says what it lists, with a 📍 row a day', /What clashes or is missing/.test(await text('.vac-warn')) &&
+    JSON.stringify(await all('.vac-warn-row .vac-warn-icon')) === '["📍","📍"]');
+await page.click(W + ' .vac-warn-row[data-key^="noplace:' + N2 + '"] .vac-warn-go');
+await page.waitForTimeout(100);
+const dinner2 = (await day(N2)).blocks.find(b => b.meal === 'pm').id;
+ok('Go to opens the day with the meal chosen, to give it a place', (await text('.vac-tab.vac-on')).includes('Sun, May 2') && !!(await page.$(W + ' .vac-grid .vac-block.vac-sel[data-id="' + dinner2 + '"]')));
+await page.click(W + ' .vac-warn-btn');
+await page.waitForTimeout(80);
+await page.click(W + ' .vac-warn-row[data-key^="noplace:' + N1 + '"] .vac-warn-ignore');
+await page.waitForTimeout(80);
+ok('a day ignored is no longer counted', (await text('.vac-warn-btn')).trim() === '⚠️ 1');
+await page.evaluate(([i, d]) => { const p = vacGetData(i); p.days[d].blocks.find(b => b.meal === 'xm').place = null; vacSaveData(i, p);
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, N1]);
+ok('it comes back when another of its meals loses its place', (await soft()).some(t => t.startsWith('noplace:' + N1 + '|am,xm,pm :: Breakfast, Lunch and Dinner have')), JSON.stringify(await soft()));
+await page.evaluate(([i, d]) => { const p = vacGetData(i); p.days[d].blocks.find(b => b.meal === 'pm').place = { label: 'Pier Grill', address: '3 Example Quay' }; vacSaveData(i, p);
+    vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, N2]);
+ok('a place given, the row goes', !(await soft()).some(t => t.startsWith('noplace:' + N2)));
+ok('Check my plan is told what is missing, not that it clashes', await page.evaluate((i) => vacAIFacts(vacGetData(i)).some(f => /^Missing on Sat, May 1: Breakfast, Lunch and Dinner have no place yet\.$/.test(f)), id));
+await page.evaluate(([i, p]) => { vacSaveData(i, p); vacUi.delete(i); vacRender(document.querySelector('.tool[data-tool="' + i + '"] .vac-widget')); }, [id, kept15]);
+
+// 10zj. A block inside a longer one (lunch and dinner in a day at a park): travel goes round it.
+const wr = await page.evaluate(() => {
+    const p = vacDefaultPlan(), d = '2039-06-01';
+    Object.assign(p, { name: 'Park Trip', start: d, end: d });
+    vacEnsureDays(p);
+    const inn = { label: 'Lake Inn', address: '1 Example Lane' }, park = { label: 'Fun Park', address: '2 Example Way' };
+    const day = p.days[d];
+    day.blocks = day.blocks.filter(b => !b.meal);
+    day.blocks.push(
+        { id: 'bk', kind: 'food', meal: 'am', title: 'Breakfast', start: 420, end: 450, place: inn },
+        { id: 'pk', kind: 'activity', title: 'Fun Park', start: 540, end: 1260, place: park },
+        { id: 'ln', kind: 'food', meal: 'xm', title: 'Lunch', start: 720, end: 780, place: { label: 'Burger Hut', address: '3 Example Way' } },
+        { id: 'dn', kind: 'food', meal: 'pm', title: 'Dinner', start: 1080, end: 1140 },
+        { id: 'bd', kind: 'rest', title: 'Back at the inn', start: 1320, end: 1380, place: inn },
+        { id: 'dv', kind: 'drive', title: 'Drive', start: 1290, end: 1310, drive: { to: inn } });
+    const gaps = vacGaps(p, d).map(g => g.a.id + '>' + g.b.id);
+    const origin = vacPlaceName(vacDriveOrigin(p, d, day.blocks.find(b => b.id === 'dv')));
+    const missing = vacWarnings(p).active.filter(w => w.soft).map(w => w.key);
+    // The same times: neither is inside the other.
+    const q = JSON.parse(JSON.stringify(p));
+    q.days[d].blocks = [{ id: 'x1', kind: 'activity', title: 'A', start: 600, end: 660, place: inn }, { id: 'x2', kind: 'food', meal: 'xm', title: 'B', start: 600, end: 660 }];
+    return { gaps, origin, missing, wrapped: ['ln', 'dn', 'pk'].map(id => (vacWrapper(day.blocks, day.blocks.find(b => b.id === id)) || {}).id || null),
+        same: vacWrapper(q.days[d].blocks, q.days[d].blocks[1]), sameMissing: vacWarnings(q).active.filter(w => w.soft).length };
+});
+ok('lunch and dinner inside the park are wrapped by it, the park by nothing', JSON.stringify(wr.wrapped) === '["pk","pk",null]', JSON.stringify(wr.wrapped));
+ok('travel goes to the park and from it, not to its lunch or dinner', JSON.stringify(wr.gaps) === '["bk>pk"]', JSON.stringify(wr.gaps));
+ok('a drive after the park sets off from the park', wr.origin === 'Fun Park', wr.origin);
+ok('a meal inside the park is had there, so it is not missing a place', JSON.stringify(wr.missing) === '[]', JSON.stringify(wr.missing));
+ok('two blocks at the very same times: neither is inside the other', wr.same === null && wr.sameMissing === 1, JSON.stringify(wr));
+const wr2 = await page.evaluate(() => {
+    const p = vacDefaultPlan(), d = '2039-06-01';
+    Object.assign(p, { start: d, end: d }); vacEnsureDays(p);
+    const inn = { label: 'Lake Inn', address: '1 Example Lane' }, park = { label: 'Fun Park', address: '2 Example Way' };
+    p.days[d].blocks = [
+        { id: 'pk', kind: 'activity', title: 'Fun Park', start: 540, end: 1260, place: park },
+        { id: 'dn', kind: 'food', meal: 'pm', title: 'Dinner', start: 1080, end: 1140, place: { label: 'Grill', address: '4 Example Way' } },
+        { id: 'bd', kind: 'rest', title: 'Back at the inn', start: 1320, end: 1380, place: inn }];
+    return vacGaps(p, d).map(g => g.a.id + '>' + g.b.id + ' ' + g.gap);
+});
+ok('the move after the park is from it, timed from when it ends', JSON.stringify(wr2) === '["pk>bd 60"]', JSON.stringify(wr2));
+
+// 10zk. Landing late: the steps after it run on past midnight, a step across it in two parts.
+const mid = await page.evaluate(() => {
+    const mk = (arrive, days) => {
+        const p = vacDefaultPlan(), d = days[0];
+        Object.assign(p, { name: 'Late Trip', start: d, end: days[days.length - 1] });
+        vacEnsureDays(p);
+        p.home = { label: 'Home', address: '5 Example Close' };
+        const stay = { label: 'Palm Flat', address: '7 Example Drive' };
+        p.stays = [{ id: 'st', place: stay, inDate: d, inTime: 960, outDate: days[days.length - 1], outTime: 600 }];
+        p.days[d].blocks = [{ id: 'fl', kind: 'flight', title: '', start: arrive - 300, end: arrive, flight: { number: 'EX 4', from: 'AAA', to: 'BBB', arrive, arriveDay: 0 } }];
+        p.rentals = [{ id: 'rc', company: 'Car Co', pickDate: d, dropDate: days[days.length - 1] }];
+        p.journeys = { out: { transferMode: 'rental', exitMin: 30, pickupMin: 30 } };
+        p.travelTimes = { [vacGapKey(vacAirportPlace('BBB'), stay)]: { min: 45, mode: 'drive' } };
+        return p;
+    };
+    const show = (p) => Object.keys(p.days).sort().flatMap(d => p.days[d].blocks.filter(b => b.leg).sort((a, b) => a.start - b.start)
+        .map(b => d.slice(8) + ' ' + b.leg + ' ' + b.start + '-' + b.end));
+    // Lands 10:50 PM: out at 11:20, the car at 11:50, the drive 11:50 PM to 12:35 AM.
+    const a = mk(1370, ['2040-03-01', '2040-03-02']);
+    vacJourneyApplyTo(a, 'out');
+    const steps = vacJourneyPlan(a, 'out').steps, drive = a.days['2040-03-01'].blocks.find(b => b.leg === 'out:transfer');
+    const chip = vacDriveChips(a, '2040-03-01').find(g => g.block === drive);
+    const list = document.createElement('div'); list.innerHTML = vacJourneyHtml(a, 'out', 'x');
+    const cont = a.days['2040-03-02'].blocks.find(b => b.leg === 'out:transfer+'), shown = show(a);
+    // A part changed by hand: both are left as they are.
+    cont.end = 60;
+    vacJourneyApplyTo(a, 'out');
+    const kept = [a.days['2040-03-01'].blocks.find(b => b.leg === 'out:transfer').end, a.days['2040-03-02'].blocks.find(b => b.leg === 'out:transfer+').end];
+    // Lands 11:40 PM: out after midnight, so the rest is the next day's.
+    const b = mk(1420, ['2040-03-01', '2040-03-02']);
+    vacJourneyApplyTo(b, 'out');
+    // No next day in the trip: stops at midnight, and says so.
+    const c = mk(1370, ['2040-03-01']);
+    c.journeys.out.transferMin = 45;   // one day: no night at the flat to time it to
+    vacJourneyApplyTo(c, 'out');
+    // Landing earlier, the part after midnight goes.
+    const e = mk(1370, ['2040-03-01', '2040-03-02']);
+    vacJourneyApplyTo(e, 'out');
+    e.days['2040-03-01'].blocks[0].flight.arrive = 1200; e.days['2040-03-01'].blocks[0].end = 1200;
+    vacJourneyApplyTo(e, 'out');
+    return { a: shown, times: steps.filter(s => s.leg === 'transfer').map(vacStepTimes)[0],
+        checkin: steps.filter(s => s.leg === 'checkin').map(s => s.date + ' ' + s.start)[0], title: cont.title, chip: chip && [chip.len, chip.min, chip.short],
+        contChip: vacDriveChips(a, '2040-03-02').length, warn: vacConflicts(a).filter(w => /^drivegap:/.test(w.key)).length,
+        listTimes: list.querySelector('.vac-j-transfer .vac-jwhen').textContent, kept, b: show(b), c: show(c),
+        cNote: vacJourneyPlan(c, 'out').notes.some(n => /runs past midnight/.test(n)), e: show(e) };
+});
+ok('the drive across midnight is in two parts, one each side of it', JSON.stringify(mid.a.filter(x => /transfer/.test(x))) ===
+    JSON.stringify(['01 out:transfer 1430-1440', '02 out:transfer+ 0-35']), JSON.stringify(mid.a));
+ok('the second part says it goes on', mid.title === 'Drive to Palm Flat (continued)', mid.title);
+ok('its step says the times, ending the next day', /11:50\s?PM–12:35\s?AM \+1/.test(mid.times) && /11:50\s?PM–12:35\s?AM \+1/.test(mid.listTimes), mid.times + ' | ' + mid.listTimes);
+ok('checking in is once you are there, after midnight', mid.checkin === '2040-03-02 35', mid.checkin);
+ok('the chip counts both parts, and nothing is short', JSON.stringify(mid.chip) === '[45,45,0]' && mid.contChip === 0 && mid.warn === 0, JSON.stringify(mid));
+ok('a part changed by hand: both are left as they are', JSON.stringify(mid.kept) === '[1440,60]', JSON.stringify(mid.kept));
+ok('out after midnight: the steps are the next day’s, at their own times', JSON.stringify(mid.b.filter(x => !/airport/.test(x))) ===
+    JSON.stringify(['01 out:arrive 1420-1440', '02 out:arrive+ 0-10', '02 out:pickup 10-40', '02 out:transfer 40-85']), JSON.stringify(mid.b));
+ok('with no next day in the trip, it stops at midnight and says why', JSON.stringify(mid.c.filter(x => /transfer/.test(x))) === '["01 out:transfer 1430-1440"]' && mid.cNote, JSON.stringify(mid.c));
+ok('landing earlier, the part after midnight goes', !mid.e.some(x => /\+/.test(x)), JSON.stringify(mid.e));
+
 // 11. Narrow, the panel goes under the day.
 await tab('Fri, Jul 9');
 await page.evaluate((i) => { const t = document.querySelector('.tool[data-tool="' + i + '"]'); t.style.width = '480px'; }, id);
 await page.waitForTimeout(150);
 const mainBox = await box(W + ' .vac-main'), sideBox = await box(W + ' .vac-side');
 ok('narrow, the panel sits under the day', sideBox.y >= mainBox.y + mainBox.height - 1, JSON.stringify([mainBox, sideBox]));
+
+// 12. The ? opens the guide, and the guide's link fills an empty planner with its made-up trip.
+ok('the planner has a ? in its header', !!(await page.$('.tool[data-tool="' + id + '"] .guide-btn')));
+const guideTab = context.waitForEvent('page');
+await page.click('.tool[data-tool="' + id + '"] .guide-btn');
+const gt = await guideTab;
+await gt.waitForLoadState();
+ok('which opens its guide', /\/learn\/tools\/vacation-planner\.html$/.test(gt.url()) && (await gt.title()).startsWith('Vacation Planner'), gt.url());
+await gt.close();
+const usedName = (await plan()).name;
+await page.evaluate((i) => vacApplyHashParams(i, { example: '1' }), id);
+ok('a planner in use is left alone by the example link', (await plan()).name === usedName, (await plan()).name);
+const exCtx = await browser.newContext({ viewport: { width: 1300, height: 950 }, locale: 'en-US' });
+const ex = await exCtx.newPage();
+ex.on('pageerror', (e) => errors.push('example: ' + e.message));
+await ex.goto('http://localhost:8777/index.html#tool/vacation-planner?example=1');
+await ex.waitForSelector('.vac-widget .vac-head', { timeout: 20000 });
+await ex.waitForFunction(() => /Seabright/.test((document.querySelector('.vac-widget .vac-name') || {}).value || ''), null, { timeout: 10000 });
+const exInfo = await ex.evaluate(() => {
+    const i = document.querySelector('.vac-widget').closest('.tool').dataset.tool, p = vacGetData(i);
+    const legs = Object.values(p.days).flatMap(d => d.blocks.filter(b => b.leg).map(b => b.leg));
+    return { name: p.name, days: Object.keys(p.days).length, stays: p.stays.length, people: p.people.length, clashes: vacConflicts(p).length,
+        legs: ['out:drive', 'out:shuttle', 'out:pickup', 'back:return', 'back:drive'].every(l => legs.includes(l)),
+        linked: Object.values(p.days).some(d => d.blocks.some(b => b.link && !b.leg)) };
+});
+ok('the example link fills a new planner with the made-up trip', exInfo.name === 'A week at Seabright Bay' && exInfo.days === 6 && exInfo.stays === 2 && exInfo.people === 3, JSON.stringify(exInfo));
+ok('with getting there and back on the schedule, a linked block of its own, and nothing clashing', exInfo.legs && exInfo.linked && exInfo.clashes === 0, JSON.stringify(exInfo));
+await exCtx.close();
 
 ok('no page errors', errors.length === 0, JSON.stringify(errors).slice(0, 400));
 console.log('  (all ' + count + ' assertions reached)');

@@ -755,12 +755,16 @@ midnight, and days are keyed by their date:
   meals: [ { key: 'am', label: 'Breakfast', start: 480, end: 540 },
            { key: 'xm', label: 'Lunch', start: 750, end: 810 },
            { key: 'pm', label: 'Dinner', start: 1110, end: 1200 } ],
+  routines: [ { key: 'ready', label: 'Getting ready', start: 435, end: 480 },
+              { key: 'end', label: 'Ending the day', start: 1290, end: 1320 } ],
+  routinesAdded: [ 'ready', 'end' ],    // the routines given to the days there were when each came in
   hours: [6, 23],                       // the day's grid; stretched to take in any block outside it
   showHours?: [from | null, to | null], // the hours shown, chosen (see The hours shown); null is Auto
   airportLead: 120,                     // minutes before a flight to be at the airport
   breakEvery: 120,                      // minutes between breaks on a drive; 0 for none
   days: { '2027-07-09': { blocks: [ { id, title, kind: 'food' | 'activity' | 'flight' | 'drive' | 'travel' | 'rest',
                                       start, end, meal?: 'am' | 'xm' | 'pm',
+                                      routine?: 'ready' | 'end', routineAt?,   // see Getting ready and ending the day
                                       place?: { label, address, url?, lat?, lng? }, notes?, done?, cost?, paid?, fit?,
                                       flight?: { number, from, to, arrive, arriveDay, seat, gate, conf,
                                                  checkinH?, bagMin?, gateMin? },   // check-in (see Flight check-in)
@@ -772,9 +776,11 @@ midnight, and days are keyed by their date:
                           outfits: [ { id, preset, who,       // who: a person's id; '' is everyone
                                        items: { <type id>: { text, packed } } } ],
                           outfitKeys: [ '<who>|<preset>' ] } },
-  places: [ { id, label, address, url?, lat?, lng? } ],
+  places: [ { id, label, address, url?, lat?, lng?, type? } ],   // type: stay | food | sight | activity | outdoors | shopping | transport | other
+  placesGrouped?: true,     // the Places tab grouped by type
   parking: [ { id, lot: place, fromDate, fromTime, toDate, toTime, conf, cost, spot } ],
-  rentals: [ { id, company, car, pickPlace, pickDate, pickTime, dropPlace, dropDate, dropTime, conf, cost, notes } ],
+  rentals: [ { id, company, car, pickPlace, pickDate, pickTime, dropPlace, dropDate, dropTime, conf, cost, notes,
+                pickAuto?, dropAuto? } ],   // '<date>|<minutes>' the flights last gave (see A car rental)
   cruises: [ { id, line, ship, cabin, conf, cost, notes, boardPlace, boardDate, boardTime, allAboard,
                leavePlace, leaveDate, leaveTime, days: { '<date>': { port, arrive, depart, aboard } } } ],
   tabOrder: [ 'trip', 'people', … ],    // the trip-wide tabs as arranged; missing ones follow
@@ -794,6 +800,39 @@ midnight, and days are keyed by their date:
   other: moved, renamed or deleted, it stays that way, and Restore meals adds back any
   of the three a day is missing. Leaving a day out of the dates deletes it, and asks
   first when it holds anything more than its meals as they came.
+- **Getting ready and ending the day** (`routine`, kind rest, 🚿 and 🌙) come with each
+  new day as the meals do (`vacSeedDay`: getting ready first, ending the day last), at
+  the times and names in `routines`, set in the Meals tab's first and last rows and
+  changed on every day still at the old ones (`vacSetMeal`). Their place is filled in
+  (`vacRoutinePlaces`, on reading and on every save) by `vacRoutinePlaceFor`: getting
+  ready where you woke (`vacStaysOn`'s morning stay, a cruise's ship included), on the
+  trip's first day home; ending the day where you sleep (the night stay), on the last
+  day home; else none. `routineAt` is the place it was last given (`label|address`):
+  a place that is neither that nor the one it would get now was set by hand and is
+  left alone, so a night at a friend's stays put while the other days follow the
+  stays and home. Taken off a day it stays off, and Restore meals puts it back
+  (`vacMissingDaily`). A trip kept before a routine came in (missing from its
+  `routinesAdded`) gets it once on every day, with the id `<key>-<date>` until saved,
+  so a block chosen stays chosen. A day with only its meals and routine as they came
+  is left out of the dates without asking (`vacHasPlans`). No reminder in the
+  calendar, as for a meal; in the bullet list a line like any block's.
+- **Move trip** (📆, beside the dates; `ui.move = { start }`, a box over the schedule
+  like the bullet list's) picks a new first day, typed or by −1 week / −1 day / +1 day /
+  +1 week, shows the old and new span, and **Move** shifts the trip by that many days
+  (`vacShiftTrip`), one undo step: `start` and `end`; `days` rekeyed, each with its
+  blocks, label, list and outfits (ids `o|<date>|…` renamed) and journey blocks'
+  `legAt.date`, so they stay the planner's; stays' in and out, parking's from and to,
+  rentals' pick-up and return, cruises' boarding, leaving and `days` keys; `extras`'
+  dates; and the dates inside `ignoredWarnings` keys (`nostay:<date>`). Times of day,
+  links and places are untouched. Changing the dates themselves still only adds or
+  leaves out days.
+- **Move day** (⇄, a select in a day's header, `vacMoveDay`): **Swap with** another day
+  trades the two days' movable blocks (`vacDayMovable`: not a routine, a flight, a
+  rental's pick-up or return, nor a step of getting there and back — those keep their
+  dates), labels and lists. **Move to** puts this day's movable blocks on the other day
+  in place of its meals still as they came (anything else there stays), with its label
+  and list added; this day gets fresh meals and no label. Links between moved blocks go
+  with them; one to a block that stayed behind does nothing. The other day opens.
 - **Meal times are the trip's**, set in the Meals tab (saved without drawing it again, so
   the next field keeps the focus). Changing one moves that meal on every day where it is
   still at the old time, and renames it where it still has the old name; a meal that
@@ -803,6 +842,15 @@ midnight, and days are keyed by their date:
   the date in the Trip view and the Clothes table, in the day pickers and in the
   bullet list's headings. A labelled day counts as planned when the dates would
   leave it out.
+- **A saved place's type** (`type`, none being Other: `vacPlaceTypeOf`) is picked when it is added,
+  on its row or in its edit; saved from a block it comes from the block's kind. `placesGrouped`
+  shows the Places tab under a heading a type, in `VAC_PLACE_TYPES`' order, each type's places in
+  the list's order (`vacPlaceGroups`). The list's order is the person's: dragged by a place's
+  handle or Alt+↑/↓ on it (within its type when grouped; dragged into another type, or onto its
+  heading, it takes that type: `vacMovePlace`), or Sort A–Z once. Where a place is named, the
+  suggestions follow the tab's order. A block at a saved place with a type shows the type's icon
+  (`vacPlaceTypeFor`, matched as `vacSamePlace`), everywhere its icon shows: not a meal or the
+  routine, nor what moves you, and not for Stay or Other, which say no more than the block's kind.
 - **A place is copied into the block**, not referred to, so removing a place from
   `places` changes no block. Editing a saved place in the Places tab, or a stay's
   name or address in the Stay tab, finds the copies still exactly as it was (in blocks, drives' starts,
@@ -866,7 +914,12 @@ midnight, and days are keyed by their date:
   with its place), marked `leg` and `legAt`, and sets the parking's drop-off or pick-up;
   done again, or once a setting changes after it, it updates the blocks it made, leaves
   one changed by hand since (its day or times no longer `legAt`), and takes away one it
-  no longer needs unless changed. The bullet list writes both out, step by step.
+  no longer needs unless changed. Landing late, the steps after it run on past
+  midnight: one that starts after it is the next day's, at its own time; one across it
+  is two blocks, to midnight and then `<leg>+` (*(continued)*) from 12:00 AM the next
+  day (`vacLegCont`), its step shown ending `+1`, its chip and panel counting both
+  parts, and either changed by hand leaving both (`vacLegChanged`). With no next day in
+  the trip it stops at midnight, with a note. The bullet list writes both out, step by step.
 - **A cruise** is a card in its own tab: the ship and booking, where and when you board
   (with all aboard) and leave it (`leavePlace` empty is where it boarded), and a row for
   each day between, at sea until it is given a port, then with the ship's arrival,
@@ -986,7 +1039,11 @@ midnight, and days are keyed by their date:
   are off and the source shows.
 - **Travel time between places** (`vacGaps(plan, date)`): between a block and the
   next with a place, when the places differ and nothing that moves you (a drive, other
-  travel, a flight) lies between them, the day shows a chip in the gap. Clicked, it
+  travel, a flight) lies between them, the day shows a chip in the gap. A block wholly
+  inside a longer one with a place (`vacWrapper`: lunch and dinner in a day at a park)
+  is passed over, so the chips are to the park and from it when it ends; a drive after
+  it sets off from the park (`vacDriveOrigin`), and a meal inside it with no place of
+  its own is had there, not missing one. Two blocks at the same times wrap neither. Clicked, it
   asks how long and how (walk, drive, transit, taxi), with Google Maps directions in
   that mode to find out; it is kept in `travelTimes` by the two places, either way
   round (`vacGapKey`), so it fills in on any day with the same pair. Set, the chip
@@ -1102,6 +1159,28 @@ midnight, and days are keyed by their date:
   `rental: <id>` and `rentalAt: 'pick' | 'drop'` (half an hour, a quarter), at the
   card's day, time and place, which follows the card as it changes (`vacRentalFollow`);
   once on, the card says so. Neither is a drive to time.
+- **The parking lot where it is needed**: getting there and back's 🅿️ drop-off and
+  pick-up steps, for a parking with no `lot`, have a box for it (`vacLotInputHtml`,
+  `vacSetLot`: an address, Maps link or saved place, as in Travel › Parking), and so
+  does the box of the day's `⏱ ?` chip on a drive to a lot not set (its `lotFor`).
+  Set, getting there and back on the schedule are planned again, so the drive goes to
+  the lot with its travel time and directions. With a flight and no parking, the
+  journey's drive step offers **Park at the airport** (`vacParkAirport`): parking from
+  the day of the flight there to the day the flight back lands (else the trip's last
+  day), no lot yet.
+- **A rental's times come from the flights** (`vacRentalDefault(plan, 'pick' | 'drop')`,
+  `vacRentalDefaults` on reading and on every save): picked up on the day the flight
+  getting there lands, `exitMin` after landing; returned on the day of the flight getting
+  back, at take-off less `airportLead`, `shuttleMin` and `returnMin`, using the flights and
+  settings getting there and back use (read from a copy, so nothing is written to
+  `journeys`). A pick-up or return takes them while it is as the flights last gave it
+  (`pickAuto` / `dropAuto`, `'<date>|<minutes>'`), is already what they give, or has no
+  time yet and its day is empty, the flight's day or the trip's first (last) day; it then
+  follows them, and blocks its card put on the schedule follow it. A time typed is kept;
+  emptied, it takes the flight's again. A day typed to another date with no time is left
+  alone. With no flight, nothing changes. The card says where each came from ("From
+  Flight EX 1, landing 12:00 PM, and 30 min to get out"). Move trip shifts the dates in
+  `pickAuto` / `dropAuto` too, so they go on following.
 - **Getting there and back stay in order**: a check-out step is shown no later than
   the next step of that day starts, and a check-in no earlier than the one before ends.
 - **💰 Budget** (`vacBudgetLines`, `vacBudgetTotals`), a tab after Meals: every cost
@@ -1142,6 +1221,14 @@ midnight, and days are keyed by their date:
   in. Blocks in one get an amber edge and a ⚠️ whose tooltip says why, on the day and
   in the Trip view. When the header is kept (an edit drawing only the day), its count
   and an open list are brought up to date on their own.
+- **What is missing** comes in the same list, now *What clashes or is missing*:
+  breakfast, lunch or dinner (a block with `meal`) with no place, one row a day naming
+  them in time order (`noplace:<date>|<meal keys>`, so a day ignored comes back when
+  another of its meals loses its place). It is `soft`: counted by the ⚠️, whose tooltip
+  says how many days (`vacWarnSays`), and Go to chooses the first of them, but the
+  meals get no amber edge, being something to do rather than something that cannot
+  happen. Other food blocks and the routine (which places itself) are not asked.
+  ✨ Check my plan is told these as missing, not as clashes.
 - **📅 Calendar** downloads the plan as iCalendar (`vacIcs(plan, { date, alarms, conf })`,
   not stored): each block an event (a flight ending on the day it lands, a drive at
   its destination with directions, a place as its location), each stay and cruise

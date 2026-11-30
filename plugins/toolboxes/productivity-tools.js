@@ -1864,6 +1864,11 @@ body.dark-mode .rcp-widget { --rcp-accent: #5cb860; --rcp-border: #8b9096; }
 .vac-hint { color: var(--text-secondary); line-height: 1.5; font-size: 11px; }
 .vac-day-head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0 6px; background: var(--bg-secondary); }
 .vac-day-head b { font-size: 13px; }
+.vac-moveday { max-width: 120px; }
+.vac-jlot { flex: 1 1 260px; min-width: 220px; }
+.vac-gap-pop .vac-jlot { width: 100%; min-width: 0; }
+.vac-move-body { padding: 4px 2px; display: flex; flex-direction: column; gap: 6px; }
+.vac-move-what { margin: 0; font-size: 13px; }
 .vac-day-label { margin-right: auto; flex: 0 1 220px; min-width: 90px; border-color: transparent !important; background: transparent !important; font-size: 12px; }
 .vac-day-label:hover, .vac-day-label:focus { border-color: var(--border-color) !important; background: var(--input-bg, var(--bg-secondary)) !important; }
 .vac-trip-labelled .vac-thead { height: 38px; }
@@ -2026,6 +2031,18 @@ button.vac-thead:hover { color: #3498db; }
 .vac-paddr { font-size: 10px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vac-use { padding: 1px 6px; }
 .vac-add-place { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.vac-places-bar { margin-bottom: 4px; gap: 10px; }
+.vac-places-bar label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.vac-pgroup { font-weight: 600; font-size: 12px; padding: 8px 0 3px; border-bottom: 1px solid var(--border-color); }
+.vac-pgroup:first-of-type { padding-top: 2px; }
+.vac-pcount { font-weight: 400; color: var(--text-secondary); }
+.vac-pdrag { cursor: grab; color: var(--text-secondary); padding: 6px 3px; font-size: 14px; line-height: 1; user-select: none; letter-spacing: -4px; }
+.vac-pdrag:hover { color: var(--text-primary); }
+.vac-pdrag:focus-visible { outline: 2px solid #3498db; outline-offset: 1px; }
+.vac-place.vac-pdragging { opacity: 0.45; }
+.vac-place.vac-drop-before, .vac-pgroup.vac-drop-before { box-shadow: inset 0 3px 0 #3498db; }
+.vac-place.vac-drop-after { box-shadow: inset 0 -3px 0 #3498db; }
+.vac-ptype { max-width: 165px; font-size: 11px; }
 .vac-add-place .vac-btn { align-self: flex-start; }
 .vac-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .vac-chip { border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); border-radius: 10px; padding: 2px 8px; cursor: pointer; font-size: 11px; }
@@ -7360,12 +7377,25 @@ const VAC_OUTFIT_PRESETS = [
     { id: 'day', name: 'Day', auto: true, items: { top: 'T-shirt', bottom: 'Shorts', shoes: 'Sneakers' } },
     { id: 'evening', name: 'Evening', auto: true, items: { top: 'Shirt', bottom: 'Trousers', shoes: 'Loafers', layer: 'Light jacket' } }
 ];
+// The day's routine, each new day: getting ready where you woke, before breakfast, and
+// ending the day where you sleep. On the trip's first and last days, home.
+const VAC_ROUTINES = [
+    { key: 'ready', label: 'Getting ready', icon: '\uD83D\uDEBF', start: 435, end: 480 },
+    { key: 'end', label: 'Ending the day', icon: '\uD83C\uDF19', start: 1290, end: 1320 }
+];
 // A colour for each new person, in turn.
 const VAC_PEOPLE_COLORS = ['#27ae60', '#8e44ad', '#2980b9', '#d35400', '#c0392b', '#16a085', '#b7950b', '#7f8c8d'];
 // The trip-wide tabs, before the days.
 const VAC_PANES = [
     { id: 'people', label: '\uD83D\uDC65 People' }, { id: 'clothes', label: '\uD83D\uDC55 Clothes' }, { id: 'travel', label: '\u2708\uFE0F Travel' },
     { id: 'stay', label: '\uD83C\uDFE8 Stay' }, { id: 'cruise', label: '\uD83D\uDEA2 Cruise' }, { id: 'places', label: '\uD83D\uDCCD Places' }, { id: 'lists', label: '\u2611\uFE0F Lists' }, { id: 'meals', label: '\uD83C\uDF7D\uFE0F Meals' }, { id: 'budget', label: '\uD83D\uDCB0 Budget' }
+];
+// What a saved place is, in the order Group by type shows them; one with none is Other.
+const VAC_PLACE_TYPES = [
+    { id: 'stay', label: 'Stay', icon: '🏨' }, { id: 'food', label: 'Food & drink', icon: '🍽️' },
+    { id: 'sight', label: 'Sights', icon: '🏛️' }, { id: 'activity', label: 'Activities', icon: '🎟️' },
+    { id: 'outdoors', label: 'Outdoors & beaches', icon: '🌳' }, { id: 'shopping', label: 'Shopping', icon: '🛍️' },
+    { id: 'transport', label: 'Transport', icon: '🚉' }, { id: 'other', label: 'Other', icon: '📍' }
 ];
 // What the money goes on, for the Budget tab.
 const VAC_BUDGET_CATS = [
@@ -7393,6 +7423,8 @@ function vacDefaultPlan() {
         home: null,          // where the trip starts and ends
         journeys: {},        // getting there and back: { out: {…}, back: {…} }
         meals: VAC_MEALS.map(m => ({ key: m.key, label: m.label, start: m.start, end: m.end })),
+        routines: VAC_ROUTINES.map(r => ({ key: r.key, label: r.label, start: r.start, end: r.end })),
+        routinesAdded: VAC_ROUTINES.map(r => r.key),   // the routines given to the days there were when each came in
         hours: [6, 23],
         airportLead: 120,   // minutes before a flight to be at the airport
         breakEvery: 120,    // minutes between breaks on a drive; 0 for none
@@ -7458,7 +7490,18 @@ function vacStayPlaces(plan) { return (plan.stays || []).map(s => s.place).filte
 function vacGetData(toolId) {
     const c = loadToolCustomizations()[toolId] || {};
     const plan = Object.assign(vacDefaultPlan(), c.vacPlan ? JSON.parse(JSON.stringify(c.vacPlan)) : {});
+    // A routine new since the trip was kept is given once to each of its days.
+    const given = c.vacPlan ? c.vacPlan.routinesAdded || [] : VAC_ROUTINES.map(r => r.key);
+    VAC_ROUTINES.forEach(r => { if (!plan.routines.some(x => x.key === r.key)) plan.routines.push({ key: r.key, label: r.label, start: r.start, end: r.end }); });
     vacMigrateStay(plan);
+    vacEnsureDays(plan);
+    VAC_ROUTINES.filter(r => !given.includes(r.key)).forEach(r => {
+        // The same id on every reading until it is saved, so a block chosen stays chosen.
+        vacDates(plan).forEach(d => { const day = plan.days[d]; if (!day.blocks.some(b => b.routine === r.key)) day.blocks.push(vacRoutineBlock(plan, r.key, r.key + '-' + d)); });
+    });
+    plan.routinesAdded = VAC_ROUTINES.map(r => r.key);
+    vacRoutinePlaces(plan);
+    vacRentalDefaults(plan);
     vacFixPins(plan);
     vacApplyNear(plan);
     vacEnsureDays(plan);
@@ -7470,6 +7513,8 @@ function vacSaveData(toolId, plan) {
     // Saved as drawn: a day's outfits from its presets are made before it is kept,
     // and linked blocks put in step.
     vacEnsureDays(plan);
+    vacRoutinePlaces(plan);
+    vacRentalDefaults(plan);
     vacChainSettle(plan);
     vacEnsureOutfits(plan);
     const all = loadToolCustomizations();
@@ -7497,7 +7542,41 @@ function vacDates(plan) {
 }
 
 function vacSeedDay(plan) {
-    return { blocks: plan.meals.map(m => ({ id: vacNewId(), title: m.label, kind: 'food', meal: m.key, start: m.start, end: m.end })), list: [] };
+    return { blocks: plan.routines.filter(r => r.key === 'ready').map(r => vacRoutineBlock(plan, r.key))
+        .concat(plan.meals.map(m => ({ id: vacNewId(), title: m.label, kind: 'food', meal: m.key, start: m.start, end: m.end })))
+        .concat(plan.routines.filter(r => r.key !== 'ready').map(r => vacRoutineBlock(plan, r.key))), list: [] };
+}
+
+/** A day's getting ready or ending the day, at the trip's time for it; its place is filled in by vacRoutinePlaces. */
+function vacRoutineBlock(plan, key, id) {
+    const r = (plan.routines || []).find(x => x.key === key) || VAC_ROUTINES.find(x => x.key === key);
+    return { id: id || vacNewId(), title: r.label, kind: 'rest', routine: key, start: r.start, end: r.end, routineAt: '' };
+}
+
+/** Where a routine is on a date: getting ready where you woke (the first day, home); ending the day where you sleep (the last, home). */
+function vacRoutinePlaceFor(plan, key, date) {
+    const st = vacStaysOn(plan, date), dates = vacDates(plan);
+    if (key === 'ready') {
+        if (st.morning && st.morning.place) return st.morning.place;
+        return date === dates[0] ? plan.home || null : null;
+    }
+    if (st.night && st.night.place) return st.night.place;
+    return date === dates[dates.length - 1] ? plan.home || null : null;
+}
+
+/**
+ * Each day's getting ready and ending the day take their place (vacRoutinePlaceFor), and follow
+ * it as the stays and home change. `routineAt` is what it was last given; a place that is not that was set by hand, and is
+ * left alone (an emptied one too).
+ */
+function vacRoutinePlaces(plan) {
+    const key = (p) => p ? (p.label || '') + '|' + (p.address || '') : '';
+    vacDates(plan).forEach(d => (plan.days[d].blocks || []).filter(b => b.routine).forEach(b => {
+        const auto = vacRoutinePlaceFor(plan, b.routine, d), now = key(b.place);
+        if (now !== (b.routineAt || '') && now !== key(auto)) return;
+        if (auto) b.place = vacCopyPlace(auto); else delete b.place;
+        b.routineAt = key(auto);
+    }));
 }
 
 function vacEnsureDays(plan) {
@@ -7577,10 +7656,12 @@ function vacSortedOutfits(plan, outfits) {
     return outfits.slice().sort((a, b) => pi(a.preset) - pi(b.preset) || wi(a.who) - wi(b.who));
 }
 
-/** Whether leaving a day out loses anything: more than its meals, as they came. */
+/** Whether leaving a day out loses anything: more than its meals and routine, as they came. */
 function vacHasPlans(plan, day) {
+    const key = (p) => p ? (p.label || '') + '|' + (p.address || '') : '';
+    const asCame = (b) => b.routine ? key(b.place) === (b.routineAt || '') && !b.notes && !b.done : b.meal && !b.place && !b.notes && !b.done;
     return !!day && (!!(day.label || '').trim() || day.list.length > 0 || (day.outfits || []).some(r => vacRowTouched(plan, r)) ||
-        day.blocks.some(b => !b.meal || b.place || b.notes || b.done));
+        day.blocks.some(b => !asCame(b)));
 }
 
 function vacParseTime(s) {
@@ -7855,6 +7936,7 @@ function vacDriveOrigin(plan, date, b) {
     const day = plan.days[date];
     const before = (day ? day.blocks : []).filter(x => x !== b && x.start < b.start).sort((x, y) => y.start - x.start || y.end - x.end);
     for (const x of before) {
+        if (vacWrapper(day.blocks, x)) continue;   // inside a longer block: you leave from that one
         // After a flight, you are where it lands, not where it left from.
         if (x.kind === 'flight') {
             const fl = x.flight || {};
@@ -8067,6 +8149,14 @@ function vacSetHours(el) {
     });
 }
 
+/** The type of the saved place a block's place is, when it says something: not Stay or Other. */
+function vacPlaceTypeFor(plan, place) {
+    if (!place) return null;
+    const saved = (plan.places || []).find(p => p.type && vacSamePlace(p, place));
+    const t = saved ? vacPlaceTypeOf(saved) : null;
+    return t && t.id !== 'stay' && t.id !== 'other' ? t : null;
+}
+
 function vacBlockInfo(plan, b) {
     const meal = b.meal && VAC_MEALS.find(m => m.key === b.meal);
     const kind = VAC_KINDS.find(k => k.id === b.kind) || VAC_KINDS[1];
@@ -8078,7 +8168,11 @@ function vacBlockInfo(plan, b) {
     const times = vacTimeLabel(b.start) + '–' + (fl && fl.arriveDay > 0
         ? (fl.arrive != null ? vacTimeLabel(fl.arrive) : '?') + ' +' + fl.arriveDay
         : vacTimeLabel(b.end));
-    return { meal, kind, icon: meal ? meal.icon : kind.icon, title: b.title || auto, auto, where, times };
+    // A block at a saved place shows what kind of place it is: not a meal or the routine, which have
+    // their own, nor what moves you; nor at a stay or a place of no type, which say nothing more.
+    const ptype = !meal && !b.routine && !fl && !dr && kind.id !== 'travel' ? vacPlaceTypeFor(plan, b.place) : null;
+    return { meal, kind, ptype, icon: meal ? meal.icon : b.routine ? (VAC_ROUTINES.find(r => r.key === b.routine) || kind).icon : ptype ? ptype.icon : kind.icon,
+        title: b.title || auto, auto, where, times };
 }
 
 function vacBlockHtml(plan, b, h0, px, lay, opts) {
@@ -8131,7 +8225,7 @@ function vacDayHtml(plan, date, ui) {
     const [h0, h1] = vacSpan(plan, day.blocks);
     const col = vacColumn(plan, date, h0, h1), lay = col.lay;
     const stops = vacRouteStops(plan, date), route = vacRouteUrl(stops);
-    const missing = plan.meals.filter(m => !day.blocks.some(b => b.meal === m.key));
+    const missing = vacMissingDaily(plan, day);
     const warn = vacWarnings(plan).byBlock;
     let lines = '';
     const px = vacPxOf(ui, 'day');
@@ -8148,6 +8242,7 @@ function vacDayHtml(plan, date, ui) {
                 : '<span class="vac-btn vac-route vac-off" title="Give two blocks a place, or one and where you’re staying, for a route">🗺️ Route for the day</span>') +
             (missing.length ? '<button class="vac-btn vac-restore" onclick="vacRestoreMeals(this)" title="Put back ' +
                 vacEsc(missing.map(m => m.label).join(', ')) + '">Restore meals</button>' : '') +
+            vacMoveDayHtml(plan, date) +
             '<button class="vac-btn vac-todo" data-date="' + date + '" onclick="vacOpenDayList(this)" title="This day\u2019s own list, in Lists">\u2611\uFE0F To do' +
                 (day.list.length ? ' <span class="vac-count">' + day.list.filter(x => x.done).length + '/' + day.list.length + '</span>' : '') + '</button>' +
             vacDayEventsHtml(plan, date) + vacHoursHtml(plan) +
@@ -8705,25 +8800,152 @@ function vacBlockFormHtml(plan, dates, ui) {
 }
 
 function vacPlacesHtml(plan, ui) {
+    const grouped = !!plan.placesGrouped, n = plan.places.length;
     const row = (p, i) => {
         const url = vacPlaceUrl(p);
         if (String(ui.editPlace) === String(i)) return '<div class="vac-place vac-pedit" data-i="' + i + '">' +
             '<input class="vac-pe-label" value="' + vacEsc(p.label || '') + '" placeholder="Name" onkeydown="vacPlaceEditKey(this, event)">' +
             '<input class="vac-pe-addr" value="' + vacEsc(p.url || p.address || '') + '" placeholder="Address or Google Maps link" onkeydown="vacPlaceEditKey(this, event)">' +
-            '<div class="vac-row"><button class="vac-btn" onclick="vacPlaceSave(this)">Save</button><button class="vac-btn" onclick="vacPlaceEditCancel(this)">Cancel</button></div></div>';
-        return '<div class="vac-place">' +
+            '<div class="vac-row">' + vacPlaceTypeSelect(vacPlaceTypeOf(p).id, 'vac-pe-type') + '<button class="vac-btn" onclick="vacPlaceSave(this)">Save</button><button class="vac-btn" onclick="vacPlaceEditCancel(this)">Cancel</button></div></div>';
+        return '<div class="vac-place" data-i="' + i + '" ondragover="vacPlaceDragOver(event)" ondragleave="vacPlaceDragLeave(event)" ondrop="vacPlaceDrop(event)">' +
+            (n > 1 ? '<span class="vac-pdrag" data-i="' + i + '" draggable="true" tabindex="0" role="button" aria-label="Move ' + vacEsc(vacPlaceName(p)) + '" ' +
+                'title="Drag to move it' + (grouped ? ', into another type to change its type' : '') + '; or Alt+↑ and Alt+↓" ' +
+                'ondragstart="vacPlaceDragStart(event)" ondragend="vacPlaceDragEnd(event)" onkeydown="vacPlaceKeyMove(event)">⋮⋮</span>' : '') +
             '<div class="vac-pmain"><div class="vac-pname" data-i="' + i + '" onclick="vacPlaceEdit(this)" title="Click to change">' + vacEsc(vacPlaceName(p)) +
                 (p.label && p.address ? '<div class="vac-paddr">' + vacEsc(p.address) + '</div>' : '') + '</div>' + vacPlaceTargetHtml(p) + '</div>' +
+            vacPlaceTypeSelect(vacPlaceTypeOf(p).id, 'vac-ptype', i) +
             (url ? '<a class="vac-icon" href="' + vacEsc(url) + '" target="_blank" rel="noopener noreferrer" title="Open in Google Maps">📍</a>' : '') +
             '<button class="vac-icon vac-pedit-btn" data-i="' + i + '" onclick="vacPlaceEdit(this)" title="Change it">✎</button>' +
             '<button class="vac-icon" data-i="' + i + '" onclick="vacRemovePlace(this)" title="Remove">×</button>' +
         '</div>';
     };
-    return plan.places.map((p, i) => row(p, i)).join('') +
-        (plan.places.length ? '' : '<div class="vac-hint">Places kept here are offered when you name a block\u2019s place, a drive\u2019s or a parking lot. Paste a link from Google Maps to keep its pin.</div>') +
+    const list = grouped
+        ? vacPlaceGroups(plan).map(g => '<div class="vac-pgroup" data-type="' + g.type.id + '" ondragover="vacPlaceDragOver(event)" ondragleave="vacPlaceDragLeave(event)" ondrop="vacPlaceDrop(event)">' +
+            g.type.icon + ' ' + vacEsc(g.type.label) + ' <span class="vac-pcount">' + g.items.length + '</span></div>' + g.items.map(i => row(plan.places[i], i)).join('')).join('')
+        : plan.places.map((p, i) => row(p, i)).join('');
+    return (n > 1 ? '<div class="vac-row vac-places-bar"><label><input type="checkbox" class="vac-pgroup-on"' + (grouped ? ' checked' : '') + ' onchange="vacPlacesGroup(this)"> Group by type</label>' +
+            '<button class="vac-btn vac-psort" onclick="vacPlacesSort(this)" title="Put the places in A–Z order' + (grouped ? ' within each type' : '') + '; drag them from there">Sort A–Z</button></div>' : '') +
+        list +
+        (n ? '' : '<div class="vac-hint">Places kept here are offered when you name a block’s place, a drive’s or a parking lot. Paste a link from Google Maps to keep its pin.</div>') +
         '<div class="vac-add-place"><input class="vac-np-label" placeholder="Name">' +
             '<input class="vac-np-addr" placeholder="Address or Google Maps link" onkeydown="vacPlaceKey(this, event)">' +
-            '<button class="vac-btn" onclick="vacAddPlace(this)">Add place</button></div>';
+            '<div class="vac-row">' + vacPlaceTypeSelect('other', 'vac-np-type') + '<button class="vac-btn" onclick="vacAddPlace(this)">Add place</button></div></div>';
+}
+
+/** A saved place's type; one with none, or one not known, is Other. */
+function vacPlaceTypeOf(p) { return VAC_PLACE_TYPES.find(t => t.id === (p && p.type)) || VAC_PLACE_TYPES[VAC_PLACE_TYPES.length - 1]; }
+
+function vacPlaceTypeSelect(cur, cls, i) {
+    return '<select class="' + cls + '"' + (i != null ? ' data-i="' + i + '" onchange="vacPlaceType(this)"' : '') + ' title="What kind of place it is">' +
+        VAC_PLACE_TYPES.map(t => '<option value="' + t.id + '"' + (t.id === cur ? ' selected' : '') + '>' + t.icon + ' ' + vacEsc(t.label) + '</option>').join('') + '</select>';
+}
+
+/** The places by type, in the types' order, each type's in the list's order; types with none left out. */
+function vacPlaceGroups(plan) {
+    return VAC_PLACE_TYPES.map(type => ({ type, items: plan.places.map((p, i) => i).filter(i => vacPlaceTypeOf(plan.places[i]).id === type.id) }))
+        .filter(g => g.items.length);
+}
+
+/** The places as the tab shows them: by type when grouped, else as listed. */
+function vacPlaceOrder(plan) {
+    return plan.placesGrouped ? [].concat(...vacPlaceGroups(plan).map(g => g.items)) : plan.places.map((p, i) => i);
+}
+
+function vacPlaceType(sel) {
+    vacMutate(sel, (plan, ui) => {
+        const p = plan.places[+sel.dataset.i];
+        if (!p) return 'none';
+        p.type = sel.value;
+        ui.editPlace = null;
+    });
+}
+
+function vacPlacesGroup(box) { vacMutate(box, (plan, ui) => { plan.placesGrouped = box.checked; ui.editPlace = null; }); }
+
+/** A–Z by name, once; by type too when grouped, as each type's places show in list order. */
+function vacPlacesSort(btn) {
+    vacMutate(btn, (plan, ui) => {
+        const name = (p) => vacPlaceName(p).toLocaleLowerCase();
+        const sorted = plan.places.slice().sort((a, b) => name(a).localeCompare(name(b)));
+        if (sorted.every((p, i) => p === plan.places[i])) return 'none';
+        plan.places = sorted;
+        ui.editPlace = null;
+    });
+}
+
+/**
+ * A place moved to before or after another, or (dropped on a type's heading) to the top of
+ * that type. Grouped, it takes the type of where it lands.
+ */
+function vacMovePlace(el, from, to, after, type) {
+    vacMutate(el, (plan, ui) => {
+        const p = plan.places[from];
+        if (!p) return 'none';
+        const target = to != null ? plan.places[to] : null;
+        if (target === p) return 'none';
+        const land = type || (target && plan.placesGrouped ? vacPlaceTypeOf(target).id : null);
+        if (land && plan.placesGrouped) p.type = land;
+        const rest = plan.places.filter(x => x !== p);
+        let at;
+        if (target) at = rest.indexOf(target) + (after ? 1 : 0);
+        else { at = rest.findIndex(x => vacPlaceTypeOf(x).id === land); if (at < 0) at = rest.length; }
+        rest.splice(at, 0, p);
+        plan.places = rest;
+        ui.editPlace = null;
+    });
+}
+
+function vacPlaceDragStart(e) {
+    e.dataTransfer.setData('text/plain', 'vac-place:' + e.currentTarget.dataset.i);
+    e.dataTransfer.effectAllowed = 'move';
+    e.currentTarget.closest('.vac-place').classList.add('vac-pdragging');
+}
+
+function vacPlaceSide(e) { const r = e.currentTarget.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; }
+
+function vacPlaceDragOver(e) {
+    if (!Array.from(e.dataTransfer.types || []).includes('text/plain')) return;
+    e.preventDefault();
+    const t = e.currentTarget, after = t.classList.contains('vac-place') && vacPlaceSide(e);
+    t.classList.toggle('vac-drop-before', !after);
+    t.classList.toggle('vac-drop-after', after);
+}
+
+function vacPlaceDragLeave(e) { e.currentTarget.classList.remove('vac-drop-before', 'vac-drop-after'); }
+
+function vacPlaceDrop(e) {
+    const data = e.dataTransfer.getData('text/plain') || '';
+    if (data.indexOf('vac-place:') !== 0) return;
+    e.preventDefault();
+    const t = e.currentTarget, from = +data.slice(10);
+    t.classList.remove('vac-drop-before', 'vac-drop-after');
+    if (t.classList.contains('vac-pgroup')) vacMovePlace(t, from, null, false, t.dataset.type);
+    else vacMovePlace(t, from, +t.dataset.i, vacPlaceSide(e));
+}
+
+function vacPlaceDragEnd(e) {
+    const w = vacGetWidget(e.currentTarget);
+    if (w) w.querySelectorAll('.vac-pdragging, .vac-place.vac-drop-before, .vac-place.vac-drop-after, .vac-pgroup.vac-drop-before, .vac-pgroup.vac-drop-after')
+        .forEach(x => x.classList.remove('vac-pdragging', 'vac-drop-before', 'vac-drop-after'));
+}
+
+/** Alt+↑ and Alt+↓ on a place's handle: up or down one, within its type when grouped; the handle keeps the focus. */
+function vacPlaceKeyMove(e) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const el = e.currentTarget, widget = vacGetWidget(el), i = +el.dataset.i;
+    let moved = null;
+    vacMutate(el, (plan, ui) => {
+        const order = vacPlaceOrder(plan), at = order.indexOf(i), j = order[at + (e.key === 'ArrowUp' ? -1 : 1)];
+        if (at < 0 || j == null || (plan.placesGrouped && vacPlaceTypeOf(plan.places[j]).id !== vacPlaceTypeOf(plan.places[i]).id)) return 'none';
+        const p = plan.places[i];
+        plan.places[i] = plan.places[j];
+        plan.places[j] = p;
+        moved = j;
+        ui.editPlace = null;
+    });
+    const h = moved != null && widget.querySelector('.vac-pdrag[data-i="' + moved + '"]');
+    if (h) h.focus();
 }
 
 function vacPlaceEdit(el) {
@@ -8776,6 +8998,7 @@ function vacReplaceCopies(plan, old, now) {
 function vacPlaceSave(el) {
     const box = el.closest('.vac-pedit'), i = box.dataset.i;
     const label = box.querySelector('.vac-pe-label').value.trim(), addr = box.querySelector('.vac-pe-addr').value;
+    const typeSel = box.querySelector('.vac-pe-type'), type = typeSel ? typeSel.value : null;
     vacMutate(el, (plan, ui) => {
         const old = plan.places[+i];
         ui.editPlace = null;
@@ -8783,10 +9006,14 @@ function vacPlaceSave(el) {
         const got = vacParsePlace(addr) || { label: '', address: '' };
         if (label) vacRenamePlace(got, label);
         if (!got.label && !got.address && !got.url) return false;
-        const now = vacCopyPlace(got);
-        if (vacSamePlace(now, old) && now.lat === old.lat && now.lng === old.lng) return false;
+        const now = vacCopyPlace(got), retype = type && type !== vacPlaceTypeOf(old).id;
+        if (vacSamePlace(now, old) && now.lat === old.lat && now.lng === old.lng) {
+            if (!retype) return false;
+            old.type = type;
+            return;
+        }
         vacReplaceCopies(plan, old, now);
-        plan.places[+i] = Object.assign({ id: old.id }, now);
+        plan.places[+i] = Object.assign({ id: old.id }, now, (retype ? type : old.type) ? { type: retype ? type : old.type } : {});
     });
 }
 
@@ -9123,7 +9350,8 @@ function vacJourneyPlan(plan, which) {
     if (!dates.length) return { o, F: null, steps, notes: ['Pick the dates of the trip, above, first.'] };
     const F = vacJourneyFlight(plan, which, o);
     const clamp = (t) => Math.max(0, Math.min(1440, t));
-    const after = (t, len) => len != null ? clamp(t + len) : null;
+    const late = (t) => Math.max(0, t);   // after landing: on past midnight, sorted out below
+    const after = (t, len) => len != null ? late(t + len) : null;
     const before = (t, len) => len != null ? clamp(t - len) : null;
     const mode = VAC_TRANSFER_MODES.find(m => m.id === o.transferMode) || VAC_TRANSFER_MODES[0];
     const homeStep = { leg: 'home', icon: '🏠', title: home ? vacPlaceName(home) : 'Home', place: home };
@@ -9156,11 +9384,11 @@ function vacJourneyPlan(plan, which) {
             steps.push({ leg: 'flight', icon: '✈️', title: vacBlockInfo(plan, F.b).title + (fl.from || fl.to ? ' · ' + [fl.from, fl.to].filter(Boolean).join(' → ') : ''),
                 date: d, start: F.b.start, end: fl.arrive != null ? fl.arrive : F.b.end, plus: fl.arriveDay || 0 });
             const ld = vacAddDays(d, fl.arriveDay || 0), land = fl.arrive != null ? fl.arrive : F.b.end;
-            const st = vacStaysOn(plan, ld).night || vacStaysOn(plan, ld).morning, ts = clamp(land + o.exitMin);
+            const st = vacStaysOn(plan, ld).night || vacStaysOn(plan, ld).morning, ts = late(land + o.exitMin);
             steps.push({ leg: 'arrive', icon: '\uD83D\uDEC4', kind: 'travel', title: 'Bags and out' + (fl.to ? ' \u00B7 ' + fl.to : ''), date: ld, start: land, end: ts, to: vacAirportPlace(fl.to) });
             const rental = mode.id === 'rental' && vacJourneyRental(plan, 'out', ld);
             if (rental) {
-                const drive = clamp(ts + o.pickupMin);
+                const drive = late(ts + o.pickupMin);
                 steps.push({ leg: 'pickup', icon: '\uD83D\uDE99', kind: 'travel', title: 'Pick up the rental car \u00B7 ' + (rental.company || vacPlaceName(rental.pickPlace) || 'the counter'),
                     date: ld, start: ts, end: drive, rental: rental.id, at: 'pick', len: 'pickupMin', exit: true, mode: true, to: rental.pickPlace || vacAirportPlace(fl.to) });
                 steps.push({ leg: 'transfer', icon: '\uD83D\uDE97', kind: 'drive', title: 'Drive to ' + stayName(st), date: ld, start: drive, end: after(drive, L('transferMin', rental.pickPlace || vacAirportPlace(fl.to), st && st.place)),
@@ -9197,11 +9425,11 @@ function vacJourneyPlan(plan, which) {
                 to: vacAirportPlace(fl.from) });
             steps.push({ leg: 'flight', icon: '✈️', title: vacBlockInfo(plan, F.b).title + (fl.from || fl.to ? ' · ' + [fl.from, fl.to].filter(Boolean).join(' → ') : ''),
                 date: d, start: F.b.start, end: fl.arrive != null ? fl.arrive : F.b.end, plus: fl.arriveDay || 0 });
-            const ld = vacAddDays(d, fl.arriveDay || 0), land = fl.arrive != null ? fl.arrive : F.b.end, ex = clamp(land + o.exitMin);
+            const ld = vacAddDays(d, fl.arriveDay || 0), land = fl.arrive != null ? fl.arrive : F.b.end, ex = late(land + o.exitMin);
             steps.push({ leg: 'arrive', icon: '\uD83D\uDEC4', kind: 'travel', title: 'Bags and out' + (fl.to ? ' \u00B7 ' + fl.to : ''), date: ld, start: land, end: ex, to: vacAirportPlace(fl.to) });
             const pk = vacJourneyParking(plan, 'back', ld);
             if (pk) {
-                const shEnd = clamp(ex + o.shuttleMin);
+                const shEnd = late(ex + o.shuttleMin);
                 steps.push({ leg: 'shuttle', icon: '🚌', kind: 'travel', title: 'Shuttle to ' + (vacPlaceName(pk.lot) || 'the parking'), date: ld, start: ex, end: shEnd,
                     to: pk.lot, len: 'shuttleMin', exit: true });
                 steps.push({ leg: 'park', icon: '🅿️', title: 'Pick up · ' + (vacPlaceName(pk.lot) || 'the parking'), date: ld, start: shEnd, end: null, parking: pk.id, at: 'to' });
@@ -9239,8 +9467,32 @@ function vacJourneyPlan(plan, which) {
             if (at != null && at > st.start) st.start = at;
         }
     });
+    // Past midnight: a step that starts after it is the next day's, at its own time; one that runs
+    // across it keeps its day and an end past 24:00 (split in two on the schedule). With no next
+    // day in the trip, it stops at midnight, as before.
+    let cut = false;
+    steps.forEach(st => {
+        if (!st.date || st.start == null || st.leg === 'flight' || !(st.start >= 1440 || (st.end != null && st.end > 1440))) return;
+        const nd = vacAddDays(st.date, 1);
+        if (!plan.days[nd]) { cut = true; st.start = Math.min(st.start, 1440); if (st.end != null) st.end = Math.min(st.end, 1440); return; }
+        if (st.start >= 1440) { st.date = nd; st.start -= 1440; if (st.end != null) st.end -= 1440; }
+    });
+    if (cut) notes.push('It runs past midnight, into a day the trip does not have: it stops at midnight. Add the day after to the trip’s dates to plan it all.');
     if (!home) notes.push('Set Home, in the Stay tab, so the drives know where they start and end.');
     return { o, F, steps, notes };
+}
+
+/** A block's part after midnight: a journey step split there goes on as `<leg>+`, the next day. */
+function vacLegCont(plan, b) {
+    if (!b || !b.leg || /\+$/.test(b.leg)) return null;
+    const f = vacFindLeg(plan, b.leg + '+');
+    return f ? f.block : null;
+}
+
+/** Whether a step on the schedule was changed by hand: either part, when it runs past midnight. */
+function vacLegChanged(plan, key) {
+    const a = vacFindLeg(plan, key), b = vacFindLeg(plan, key + '+');
+    return !!((a && vacLegEdited(a.block, a.date)) || (b && vacLegEdited(b.block, b.date)));
 }
 
 /** Where a journey's step is on the schedule, if it is. */
@@ -9286,21 +9538,34 @@ function vacJourneyApplyTo(plan, which) {
             if (!st.kind) return;   // picking up and returning go on as blocks too
         }
         if (!st.kind || st.start == null || st.end == null || !plan.days[st.date]) return;
-        const key = which + ':' + st.leg;
-        made.add(key);
-        const fresh = { title: st.title, kind: st.kind, start: st.start, end: Math.min(1440, Math.max(st.end, st.start + VAC_SNAP)) };
-        const found = vacFindLeg(plan, key);
-        if (found && vacLegEdited(found.block, found.date)) { prev = { block: found.block, st: { end: found.block.end }, date: found.date }; return; }
-        let b = found && found.block;
-        if (found && found.date !== st.date) { plan.days[found.date].blocks.splice(found.index, 1); plan.days[st.date].blocks.push(b); }
-        if (!b) { b = { id: vacNewId(), leg: key }; plan.days[st.date].blocks.push(b); }
-        Object.assign(b, fresh);
-        if (st.rental) b.rentalId = st.rental;
-        delete b.place; delete b.drive;
-        if (st.kind === 'drive') b.drive = { from: vacCopyPlace(st.from), to: vacCopyPlace(st.to), stops: [] };
-        else if (st.to) b.place = vacCopyPlace(st.to);
-        b.legAt = { date: st.date, start: b.start, end: b.end };
+        const key = which + ':' + st.leg, nd = vacAddDays(st.date, 1), over = st.end > 1440 && plan.days[nd];
+        made.add(key); made.add(key + '+');
+        if (vacLegChanged(plan, key)) {
+            // Changed by hand (either part): left as it is, and what follows goes on from its end.
+            const a = vacFindLeg(plan, key), c = vacFindLeg(plan, key + '+'), last = c || a;
+            if (last) prev = { block: last.block, st: { end: last.block.end }, date: last.date };
+            return;
+        }
+        const put = (k, date, fresh) => {
+            const found = vacFindLeg(plan, k);
+            let b = found && found.block;
+            if (found && found.date !== date) { plan.days[found.date].blocks.splice(found.index, 1); plan.days[date].blocks.push(b); }
+            if (!b) { b = { id: vacNewId(), leg: k }; plan.days[date].blocks.push(b); }
+            Object.assign(b, fresh);
+            if (st.rental) b.rentalId = st.rental;
+            delete b.place; delete b.drive;
+            if (st.kind === 'drive') b.drive = { from: vacCopyPlace(st.from), to: vacCopyPlace(st.to), stops: [] };
+            else if (st.to) b.place = vacCopyPlace(st.to);
+            b.legAt = { date, start: b.start, end: b.end };
+            return b;
+        };
+        const b = put(key, st.date, { title: st.title, kind: st.kind, start: st.start, end: Math.min(1440, Math.max(st.end, st.start + VAC_SNAP)) });
         chain(b, st, true);
+        if (over) {
+            // Across midnight: the rest of it, first thing the next day.
+            const c = put(key + '+', nd, { title: st.title + ' (continued)', kind: st.kind, start: 0, end: st.end - 1440 });
+            prev = { block: c, st: { end: c.end }, date: nd };
+        } else made.delete(key + '+');
     });
     Object.keys(plan.days).forEach(d => {
         plan.days[d].blocks = plan.days[d].blocks.filter(b => !b.leg || b.leg.indexOf(which + ':') !== 0 || made.has(b.leg) || vacLegEdited(b, d));
@@ -9312,6 +9577,42 @@ function vacJourneyOnSchedule(plan, which) {
 }
 
 function vacJourneyApply(btn) { vacMutate(btn, (plan) => { vacJourneyApplyTo(plan, btn.dataset.j); }); }
+
+/** Where the lot is, typed where it is needed: a box for a parking with none yet. */
+function vacLotInputHtml(pk, toolId, cls) {
+    return '<input class="' + (cls || 'vac-jlot') + '" data-p="' + vacEsc(pk.id) + '" list="vac-places-' + vacEsc(toolId || '') + '" ' +
+        'placeholder="Where is the lot? Address, Maps link or a saved place" title="The parking lot: then the drive to it gets its travel time and directions" onchange="vacSetLot(this)">';
+}
+
+/** The lot set from getting there or back, or a day's chip: getting there and back on the schedule take it. */
+function vacSetLot(el) {
+    if (!el.value.trim()) return;
+    vacMutate(el, (plan, ui) => {
+        const pk = (plan.parking || []).find(x => x.id === el.dataset.p);
+        if (!pk) return 'none';
+        pk.lot = vacResolvePlace(plan, el.value);
+        ['out', 'back'].forEach(w => { if (vacJourneyOnSchedule(plan, w)) vacJourneyApplyTo(plan, w); });
+        ui.gap = null;
+    });
+}
+
+/**
+ * Park at the airport, from getting there or back with a flight and no parking: dropped off the
+ * day of the flight there, picked up the day the flight back lands (else the trip's last day).
+ */
+function vacParkAirport(btn) {
+    vacMutate(btn, (plan) => {
+        if ((plan.parking || []).length) return 'none';
+        const dates = vacDates(plan);
+        const out = vacJourneyFlight(plan, 'out', vacJourneyOpts({ journeys: JSON.parse(JSON.stringify(plan.journeys || {})) }, 'out'));
+        const back = vacJourneyFlight(plan, 'back', vacJourneyOpts({ journeys: JSON.parse(JSON.stringify(plan.journeys || {})) }, 'back'));
+        if (!out && !back) return 'none';
+        const toDate = back ? vacAddDays(back.date, (back.b.flight || {}).arriveDay || 0) : dates[dates.length - 1] || '';
+        (plan.parking = plan.parking || []).push({ id: vacNewId('k'), lot: null, fromDate: out ? out.date : dates[0] || '', fromTime: null,
+            toDate, toTime: null, conf: '', cost: '', spot: '' });
+        ['out', 'back'].forEach(w => { if (vacJourneyOnSchedule(plan, w)) vacJourneyApplyTo(plan, w); });
+    });
+}
 
 /** A journey's setting. Once it is on the schedule, the schedule follows. */
 function vacJourneyField(el) {
@@ -9327,10 +9628,11 @@ function vacJourneyField(el) {
 
 function vacStepTimes(st) {
     if (st.start == null) return '';
+    if (st.end > 1440) return vacTimeLabel(st.start) + '–' + vacTimeLabel(st.end - 1440) + ' +1';
     return vacTimeLabel(st.start) + (st.end != null ? '–' + vacTimeLabel(st.end) + (st.plus ? ' +' + st.plus : '') : '');
 }
 
-function vacJourneyHtml(plan, which) {
+function vacJourneyHtml(plan, which, toolId) {
     const { o, F, steps, notes } = vacJourneyPlan(plan, which);
     const flights = vacAllFlights(plan), on = (k) => ' data-j="' + which + '" data-k="' + k + '" onchange="vacJourneyField(this)"';
     const lenSel = (k, v, none) => '<select class="vac-jlen"' + on(k) + '><option value=""' + (v == null ? ' selected' : '') + '>' + none + '</option>' +
@@ -9338,8 +9640,8 @@ function vacJourneyHtml(plan, which) {
     const placed = vacJourneyOnSchedule(plan, which);
     const rows = steps.map(st => {
         const leg = st.kind ? vacFindLeg(plan, which + ':' + st.leg) : null;
-        const edited = leg && vacLegEdited(leg.block, leg.date);
-        const times = edited ? vacTimeLabel(leg.block.start) + '–' + vacTimeLabel(leg.block.end) : vacStepTimes(st);
+        const edited = leg && vacLegChanged(plan, which + ':' + st.leg), cont = leg && vacLegCont(plan, leg.block);
+        const times = edited ? vacTimeLabel(leg.block.start) + '–' + (cont ? vacTimeLabel(cont.end) + ' +1' : vacTimeLabel(leg.block.end)) : vacStepTimes(st);
         const dir = st.kind === 'drive' && st.from && st.to ? vacDirUrl(vacRouteStop(st.from), [], vacRouteStop(st.to)) : '';
         return '<div class="vac-jstep vac-j-' + st.leg + '">' +
             '<span class="vac-jicon">' + st.icon + '</span>' +
@@ -9355,6 +9657,9 @@ function vacJourneyHtml(plan, which) {
                 ': choose a length to use your own">' + (st.auto.estimate ? '\u2248 ' : '') + vacDur(st.auto.min) + '</span>' : '') +
             (dir ? '<a class="vac-icon" href="' + vacEsc(dir) + '" target="_blank" rel="noopener noreferrer" title="Directions in Google Maps, to see how long it takes">🗺️</a>' : '') +
             (st.leg === 'home' && !plan.home ? '<button class="vac-btn" data-view="stay" onclick="vacView(this)">Set home</button>' : '') +
+            (st.parking ? (() => { const pk = (plan.parking || []).find(x => x.id === st.parking); return pk && !pk.lot ? vacLotInputHtml(pk, toolId) : ''; })() : '') +
+            (F && !(plan.parking || []).length && ((which === 'out' && st.leg === 'drive') || (which === 'back' && st.leg === 'drive'))
+                ? '<button class="vac-btn vac-park-airport" onclick="vacParkAirport(this)" title="Leave the car at an airport lot: the drive goes there and a shuttle takes you on">🅿️ Park at the airport</button>' : '') +
             (edited ? '<span class="vac-jstate" title="Changed by hand: planning again leaves it as it is">✎ changed</span>'
                 : leg ? '<span class="vac-jstate" title="On the schedule">✓</span>'
                 : st.kind && st.len && o[st.len] == null && !st.auto ? '<span class="vac-jstate vac-hint">needs a length</span>' : '') +
@@ -9415,7 +9720,7 @@ function vacTravelHtml(plan, ui) {
     const pills = vacSubtabsHtml(sections, cur, 'vacTravelTab', 'On the schedule');
     const noDates = '<div class="vac-hint">Pick the dates of the trip, above, first.</div>';
     let body;
-    if (cur === 'out' || cur === 'back') body = dates0.length ? vacJourneyHtml(plan, cur) +
+    if (cur === 'out' || cur === 'back') body = dates0.length ? vacJourneyHtml(plan, cur, ui.toolId) +
         (nFlights ? '' : '<div class="vac-row"><span class="vac-hint">No flight: this journey is a drive.</span>' +
             '<button class="vac-btn" data-sub="flights" onclick="vacTravelTab(this)">✈️ Add a flight</button></div>') : noDates;
     else if (cur === 'flights') body = (flights || '<div class="vac-hint">No flights yet.</div>') +
@@ -9465,7 +9770,7 @@ function vacSideHtml(plan, dates, ui) {
 
 /** The saved places' names, offered wherever a place is typed: a block's, a drive's, a parking lot's. */
 function vacPlacesDatalist(plan, ui) {
-    const names = vacStayPlaces(plan).concat(plan.places).filter(p => p && p.label);
+    const names = vacStayPlaces(plan).concat(vacPlaceOrder(plan).map(i => plan.places[i])).filter(p => p && p.label);
     return '<datalist class="vac-places-list" id="vac-places-' + vacEsc(ui.toolId) + '">' + names.map(p => '<option value="' + vacEsc(p.label) + '">').join('') + '</datalist>';
 }
 
@@ -9475,11 +9780,29 @@ function vacHeadHtml(plan, ui) {
         '<input class="vac-dest" placeholder="\uD83D\uDCCD Destination: city, region" value="' + vacEsc(plan.destination || '') + '" onchange="vacSetDest(this)" ' +
             'title="Where the trip is: added to places that have only a name, so Maps looks for them there and not near you">' +
         '<span class="vac-dates">📅 <input type="date" class="vac-start" value="' + vacEsc(plan.start) + '" onchange="vacSetDates(this)" title="First day">' +
-            ' – <input type="date" class="vac-end" value="' + vacEsc(plan.end || plan.start) + '" min="' + vacEsc(plan.start) + '" onchange="vacSetDates(this)" title="Last day"></span>' +
+            ' – <input type="date" class="vac-end" value="' + vacEsc(plan.end || plan.start) + '" min="' + vacEsc(plan.start) + '" onchange="vacSetDates(this)" title="Last day">' +
+            ' <button class="vac-btn vac-move-btn' + (ui.move ? ' vac-on' : '') + '" onclick="vacMoveToggle(this)" title="Move the whole trip to other dates, everything on it with it">\uD83D\uDCC6 Move trip</button></span>' +
         '<span class="vac-warn-slot">' + vacWarnBtnHtml(plan, ui) + '</span>' +
         '<button class="vac-btn' + (ui.out ? ' vac-on' : '') + '" onclick="vacOutToggle(this)" title="The plan as a bullet list, to copy">\uD83D\uDCCB Bullet list</button>' +
         '<button class="vac-btn vac-cal-btn' + (ui.cal ? ' vac-on' : '') + '" onclick="vacCalToggle(this)" title="The plan as a calendar file, to import">\uD83D\uDCC5 Calendar</button>' +
         '</div>';
+}
+
+/**
+ * The block another lies wholly inside, as lunch and dinner in a day at a park: the
+ * shortest longer block with a place that starts no later and ends no earlier. Drives,
+ * other travel and flights neither wrap nor are wrapped. Null for none, and for two
+ * blocks at the very same times.
+ */
+function vacWrapper(blocks, b) {
+    const moving = (x) => x.kind === 'drive' || x.kind === 'travel' || x.kind === 'flight', len = (x) => x.end - x.start;
+    if (!b || moving(b)) return null;
+    let best = null;
+    (blocks || []).forEach(w => {
+        if (w === b || moving(w) || !w.place || w.start > b.start || w.end < b.end || len(w) <= len(b)) return;
+        if (!best || len(w) < len(best)) best = w;
+    });
+    return best;
 }
 
 /** The key a travel time is kept under: the two places, either way round. */
@@ -9491,7 +9814,8 @@ function vacGapKey(a, b) {
 /**
  * Each place-to-place move on a day that nothing on the schedule already covers:
  * between a block and the next one with a place, when the places differ and no drive,
- * other travel or flight lies between them. With how long it takes, if set
+ * other travel or flight lies between them. A block inside another (lunch in a day at a
+ * park) is passed over: the moves are to and from the park. With how long it takes, if set
  * (`plan.travelTimes`, kept by the pair of places so it fills in on any day), the
  * time there is, and by how much it falls short.
  */
@@ -9504,6 +9828,7 @@ function vacGaps(plan, date) {
     const out = [];
     let prev = null;
     bs.forEach(b => {
+        if (vacWrapper(bs, b)) return;
         if (moving(b)) { if (b.kind !== 'travel' || !b.place) prev = b.kind === 'drive' && endOf(b) ? b : null; else prev = b; return; }
         if (!b.place) return;
         if (prev && endOf(prev) && b.start >= prev.end) {
@@ -9564,11 +9889,12 @@ function vacBlockTravel(plan, date, b) {
 function vacBlockTravelHtml(plan, date, b, ui) {
     const x = vacBlockTravel(plan, date, b);
     if (!x) return '';
-    const len = b.end - b.start, t = x.t, m = t && vacGapMode(t.mode);
+    const cont = vacLegCont(plan, b), len = b.end - b.start + (cont ? cont.end - cont.start : 0), t = x.t, m = t && vacGapMode(t.mode);
     let html = '';
     if (t) html += '<div class="vac-btime">Travel time ' + vacEsc(x.fromName) + ' → ' + vacEsc(x.toName) + ': <b>' + (t.estimate ? '≈ ' : '') + vacDur(t.min) + '</b> ' +
         m.icon + (t.estimate ? ' <span class="vac-hint">(estimated from their pins)</span>' : '') +
-        (t.min !== len ? ' <button class="vac-btn vac-fit" data-min="' + t.min + '" onclick="vacDriveFit(this)" title="Make the block ' + vacDur(t.min) + ' long">Fit to it</button>'
+        (t.min !== len && cont ? ' <span class="vac-hint">(with its part after midnight: ' + vacDur(len) + ')</span>'
+            : t.min !== len ? ' <button class="vac-btn vac-fit" data-min="' + t.min + '" onclick="vacDriveFit(this)" title="Make the block ' + vacDur(t.min) + ' long">Fit to it</button>'
             : ' <span class="vac-jstate" title="The block is as long as the travel time">✓</span>') + '</div>';
     const offer = ui && ui.offer && ui.offer.id === b.id ? ui.offer : null;
     if (offer && (!t || t.estimate || t.min !== offer.min) && x.key.split(' ↔ ').every(Boolean))
@@ -9628,7 +9954,7 @@ function vacFollowTravel(plan, key) {
 function vacDriveChips(plan, date) {
     const day = plan.days[date];
     if (!day) return [];
-    return day.blocks.filter(b => (b.kind === 'drive' || b.kind === 'travel') && !/:(airport|arrive|pickup|return)$/.test(b.leg || '') && !b.rental).map(b => {
+    return day.blocks.filter(b => (b.kind === 'drive' || b.kind === 'travel') && !/:(airport|arrive|pickup|return)$/.test(b.leg || '') && !/\+$/.test(b.leg || '') && !b.rental).map(b => {
         const x = vacBlockTravel(plan, date, b), dr = b.drive || {}, to = b.kind === 'drive' ? dr.to : b.place;
         if (!x || !vacRouteStop(x.to) || !vacRouteStop(x.from)) {
             // Not timed: the chip says what is missing, and where to set it.
@@ -9637,9 +9963,12 @@ function vacDriveChips(plan, date) {
                 : !to ? 'It has no place to go to: say where it goes, and how long it takes shows here.'
                 : !vacRouteStop(to) ? vacPlaceName(to) + ' is only a short Maps link: give it an address.'
                 : 'Where it starts from is not known: say where it starts.';
-            return { onBlock: true, missing: true, id: 'blk:' + b.id, block: b, why, view: toParking ? 'travel:parking' : '' };
+            const lotFor = toParking ? vacJourneyParking(plan, /^back:/.test(b.leg) ? 'back' : 'out', date) : null;
+            return { onBlock: true, missing: true, id: 'blk:' + b.id, block: b, why: toParking ? 'The parking has no lot yet: say where it is, and how long the drive takes shows here.' : why,
+                view: toParking ? 'travel:parking' : '', lotFor: lotFor && !lotFor.lot ? lotFor : null };
         }
-        const t = x.t, len = b.end - b.start, over = t ? t.min - len : 0;
+        const cont = vacLegCont(plan, b), len = b.end - b.start + (cont ? cont.end - cont.start : 0);   // across midnight: both parts
+        const t = x.t, over = t ? t.min - len : 0;
         const short = !t ? 0 : t.estimate ? (over >= Math.max(10, t.min * 0.3) ? over : 0) : Math.max(0, over);
         return { onBlock: true, id: 'blk:' + b.id, block: b, from: x.from, to: x.to, key: x.key, fromName: x.fromName, toName: x.toName,
             min: t ? t.min : null, mode: t ? t.mode : (b.kind === 'drive' ? 'drive' : 'transit'), estimate: !!(t && t.estimate), km: vacKm(x.from, x.to), short, len };
@@ -9826,7 +10155,8 @@ function vacGapsHtml(plan, date, ui, h0, px, opts) {
             if (ui.gap !== id) return chip0;
             return chip0 + '<div class="vac-gap-pop' + (o.left ? ' vac-gap-pop-l' : '') + '" data-g="' + vacEsc(id) + '" style="top:' + (y + 14) + 'px" onpointerdown="event.stopPropagation()">' +
                 '<div class="vac-gap-route">' + vacEsc(vacBlockInfo(plan, g.block).title) + '</div><div class="vac-hint">' + vacEsc(g.why) + '</div>' +
-                '<div class="vac-row">' + (g.view ? '<button class="vac-btn vac-gap-goto" data-view="' + g.view + '" data-id="" onclick="vacGoTo(this)">Set the parking</button>' : '') +
+                (g.view === 'travel:parking' && g.lotFor ? '<div class="vac-row">' + vacLotInputHtml(g.lotFor, ui.toolId, 'vac-jlot vac-gap-lot') + '</div>' : '') +
+                '<div class="vac-row">' + (g.view ? '<button class="vac-btn vac-gap-goto" data-view="' + g.view + '" data-id="" onclick="vacGoTo(this)">' + (g.lotFor ? 'Open Parking' : 'Set the parking') + '</button>' : '') +
                 '<button class="vac-icon vac-gap-close" data-g="' + vacEsc(id) + '" onclick="vacGapOpen(this)" title="Close">\u00D7</button></div></div>';
         }
         const m = vacGapMode(g.mode), day = plan.days[date];
@@ -9915,7 +10245,7 @@ function vacGapLink(el) {
  */
 function vacConflicts(plan) {
     const out = [], dates = vacDates(plan), lead = plan.airportLead || 0;
-    const add = (key, date, ids, icon, text, view) => out.push({ key, date, ids: ids || [], icon, text, view: view || date });
+    const add = (key, date, ids, icon, text, view, soft) => out.push({ key, date, ids: ids || [], icon, text, view: view || date, soft: !!soft });
     const name = (b) => vacBlockInfo(plan, b).title;
     const on = (d) => (plan.days[d] || { blocks: [] }).blocks;
     const span = (b) => vacTimeLabel(b.start) + '\u2013' + vacTimeLabel(b.end);
@@ -9931,7 +10261,7 @@ function vacConflicts(plan) {
             const a = bs[i], b = bs[j];
             if (b.start >= a.end || a.end <= a.start || b.end <= b.start) continue;
             // A meal during a flight is had on board; at the airport, there.
-            const aboard = (x) => x.kind === 'flight' || /:(airport|arrive)$/.test(x.leg || '');
+            const aboard = (x) => x.kind === 'flight' || /:(airport|arrive)\+?$/.test(x.leg || '');
             if ((aboard(a) && b.kind === 'food') || (aboard(b) && a.kind === 'food')) continue;
             add('overlap:' + [a.id, b.id].sort().join('|'), d, [a.id, b.id], '\u23F1\uFE0F',
                 name(a) + ' (' + span(a) + ') and ' + name(b) + ' (' + span(b) + ') are at the same time');
@@ -9944,7 +10274,7 @@ function vacConflicts(plan) {
     flights.forEach(f => {
         const at = f.b.start - lead;
         on(f.date).forEach(b => {
-            if (b === f.b || b.kind === 'food' || b.kind === 'flight' || /:(airport|arrive)$/.test(b.leg || '') || b.end <= at || b.end > f.b.start || b.start >= f.b.start) return;
+            if (b === f.b || b.kind === 'food' || b.kind === 'flight' || /:(airport|arrive)\+?$/.test(b.leg || '') || b.end <= at || b.end > f.b.start || b.start >= f.b.start) return;
             add('late:' + f.b.id + '|' + b.id, f.date, [b.id, f.b.id], '\u23F0',
                 name(b) + ' ends at ' + vacTimeLabel(b.end) + ', ' + vacLen(f.b.start - b.end) + ' before ' + name(f.b) +
                 ' takes off: be at the airport ' + vacLen(lead) + ' before, by ' + vacTimeLabel(Math.max(0, at)));
@@ -9954,7 +10284,7 @@ function vacConflicts(plan) {
     flights.forEach(f => {
         const t = vacFlightTimes(f.date, f.b);
         if (!t.bag) return;
-        on(f.date).filter(b => (b.kind === 'drive' || b.kind === 'travel') && !/:(airport|arrive)$/.test(b.leg || '') && b.end > t.bag.at && b.end <= f.b.start).forEach(b =>
+        on(f.date).filter(b => (b.kind === 'drive' || b.kind === 'travel') && !/:(airport|arrive)\+?$/.test(b.leg || '') && b.end > t.bag.at && b.end <= f.b.start).forEach(b =>
             add('bagdrop:' + f.b.id + '|' + b.id, f.date, [b.id, f.b.id], '\uD83E\uDDF3', name(b) + ' gets there at ' + vacTimeLabel(b.end) + ', after bag drop for ' + name(f.b) +
                 ' closes, at ' + vacTimeLabel(t.bag.at)));
     });
@@ -10056,15 +10386,33 @@ function vacConflicts(plan) {
     dates.forEach(d => vacDriveChips(plan, d).filter(g => !g.missing && g.short > 0).forEach(g =>
         add('drivegap:' + g.block.id, d, [g.block.id], '\u23F1\uFE0F', name(g.block) + ' is ' + vacDur(g.len) + ' long, but getting from ' + g.fromName + ' to ' + g.toName +
             ' takes ' + (g.estimate ? 'about ' : '') + vacDur(g.min) + (g.estimate ? ' (estimated)' : ''))));
-    return out.sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.text.localeCompare(b.text));
+    // 10. Breakfast, lunch or dinner with no place yet (and not inside a block that has one): one row a day, for something to do rather
+    // than something that cannot happen, so the meals are not marked. Its key names the meals, so a
+    // day ignored comes back when another of its meals loses its place.
+    dates.forEach(d => {
+        const bare = on(d).filter(b => b.meal && !b.place && !vacWrapper(on(d), b)).sort((a, b) => a.start - b.start);
+        if (!bare.length) return;
+        const names = bare.map(name), list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+        add('noplace:' + d + '|' + bare.map(b => b.meal).join(','), d, bare.map(b => b.id), '\uD83D\uDCCD',
+            list + (bare.length > 1 ? ' have' : ' has') + ' no place yet', d, true);
+    });
+    return out.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.soft - b.soft) || a.text.localeCompare(b.text));
 }
 
-/** The warnings not ignored, and for each block the reasons it is in one. */
+/** The warnings not ignored, and for each block the reasons it is in one (not a meal with no place). */
 function vacWarnings(plan) {
     const ignored = new Set(plan.ignoredWarnings || []), all = vacConflicts(plan);
     const active = all.filter(w => !ignored.has(w.key)), byBlock = new Map();
-    active.forEach(w => w.ids.forEach(id => byBlock.set(id, (byBlock.get(id) ? byBlock.get(id) + '\n' : '') + '\u26A0\uFE0F ' + w.text)));
+    active.filter(w => !w.soft).forEach(w => w.ids.forEach(id => byBlock.set(id, (byBlock.get(id) ? byBlock.get(id) + '\n' : '') + '\u26A0\uFE0F ' + w.text)));
     return { all, active, ignored: all.filter(w => ignored.has(w.key)), byBlock };
+}
+
+/** What the header's ⚠️ counts, in words: clashes, and meals with no place. */
+function vacWarnSays(active) {
+    const hard = active.filter(w => !w.soft).length, soft = active.length - hard, parts = [];
+    if (hard) parts.push(hard + ' thing' + (hard === 1 ? '' : 's') + ' in the plan cannot all happen');
+    if (soft) parts.push(soft + (soft === 1 ? ' day has' : ' days have') + ' a meal with no place');
+    return parts.join('; ');
 }
 
 /** The header's ⚠️: how many, there only when there is something to say. */
@@ -10072,7 +10420,7 @@ function vacWarnBtnHtml(plan, ui) {
     const w = vacWarnings(plan);
     if (!w.active.length && !w.ignored.length && !ui.warn) return '';
     return '<button class="vac-btn vac-warn-btn' + (w.active.length ? ' vac-warn-on' : '') + (ui.warn ? ' vac-on' : '') + '" onclick="vacWarnToggle(this)" title="' +
-        (w.active.length ? w.active.length + ' thing' + (w.active.length === 1 ? '' : 's') + ' in the plan cannot all happen' : 'Nothing clashes') +
+        (w.active.length ? vacWarnSays(w.active) : 'Nothing clashes or is missing') +
         (w.ignored.length ? ' (' + w.ignored.length + ' ignored)' : '') + '">\u26A0\uFE0F ' + w.active.length + '</button>';
 }
 
@@ -10085,14 +10433,14 @@ function vacWarnRowsHtml(plan, ui) {
         '<button class="vac-btn vac-warn-go" data-view="' + vacEsc(x.view) + '" data-id="' + vacEsc(x.ids[0] || '') + '" onclick="vacWarnGo(this)">Go to</button>' +
         '<button class="vac-btn vac-warn-ignore" onclick="vacWarnIgnore(this)" title="' + (off ? 'Warn about it again' : 'It is meant: stop warning about it') + '">' +
             (off ? 'Warn again' : 'Ignore') + '</button></div>';
-    return (w.active.length ? w.active.map(x => row(x, false)).join('') : '<div class="vac-hint">Nothing clashes.' +
+    return (w.active.length ? w.active.map(x => row(x, false)).join('') : '<div class="vac-hint">Nothing clashes or is missing.' +
             (w.ignored.length && !show ? ' ' + w.ignored.length + ' ignored.' : '') + '</div>') +
         (show ? w.ignored.map(x => row(x, true)).join('') : '');
 }
 
 function vacWarnHtml(plan, ui) {
-    return '<div class="vac-out vac-warn" role="dialog" aria-label="What clashes">' +
-        '<div class="vac-row vac-out-bar"><b>\u26A0\uFE0F What clashes</b>' +
+    return '<div class="vac-out vac-warn" role="dialog" aria-label="What clashes or is missing">' +
+        '<div class="vac-row vac-out-bar"><b>\u26A0\uFE0F What clashes or is missing</b>' +
             '<label class="vac-check"><input type="checkbox" class="vac-warn-show"' + (ui.warn.ignored ? ' checked' : '') + ' onchange="vacWarnShowIgnored(this)"> Show ignored</label>' +
             '<span class="vac-out-gap"></span>' +
             '<button class="vac-icon vac-out-close vac-warn-close" onclick="vacWarnToggle(this)" title="Close">\u00D7</button>' +
@@ -10101,7 +10449,7 @@ function vacWarnHtml(plan, ui) {
 
 /** One panel over the schedule at a time: the bullet list, the calendar or the warnings. */
 function vacWarnToggle(el) {
-    vacMutate(el, (plan, ui) => { ui.warn = ui.warn ? null : { ignored: false }; if (ui.warn) { ui.out = null; ui.cal = null; } return false; });
+    vacMutate(el, (plan, ui) => { ui.warn = ui.warn ? null : { ignored: false }; if (ui.warn) { ui.out = null; ui.cal = null; ui.move = null; } return false; });
 }
 
 function vacWarnShowIgnored(el) { vacMutate(el, (plan, ui) => { ui.warn = { ignored: el.checked }; return false; }); }
@@ -10172,7 +10520,7 @@ function vacIcs(plan, opts) {
     const timed = (uid, date, start, end, summary, more) => ev(Object.assign({ uid, start: vacIcsTime(date, start), end: vacIcsTime(date, Math.max(end, start)), summary }, more));
     dates.forEach(d => plan.days[d].blocks.slice().sort((a, b) => a.start - b.start).forEach(b => {
         const info = vacBlockInfo(plan, b), desc = [];
-        let loc = '', url = '', end = vacIcsTime(d, b.end), alarm = b.meal ? null : 30;
+        let loc = '', url = '', end = vacIcsTime(d, b.end), alarm = b.meal || b.routine ? null : 30;
         if (info.kind.id === 'flight') {
             const fl = b.flight || {};
             loc = [fl.from, fl.to].filter(Boolean).join(' \u2192 ');
@@ -10297,7 +10645,7 @@ function vacCalHtml(plan, ui) {
 }
 
 function vacCalToggle(el) {
-    vacMutate(el, (plan, ui) => { ui.cal = ui.cal ? null : { scope: 'trip', alarms: true, conf: false }; if (ui.cal) { ui.out = null; ui.warn = null; } return false; });
+    vacMutate(el, (plan, ui) => { ui.cal = ui.cal ? null : { scope: 'trip', alarms: true, conf: false }; if (ui.cal) { ui.out = null; ui.warn = null; ui.move = null; } return false; });
 }
 
 function vacCalOption(el) {
@@ -10536,7 +10884,7 @@ function vacOutView(btn) { vacMutate(btn, (plan, ui) => { if (ui.out) ui.out.vie
 function vacOutToggle(el) {
     vacMutate(el, (plan, ui) => {
         ui.out = ui.out ? null : { scope: 'trip', lists: true, conf: false, view: 'preview' };
-        if (ui.out) { ui.cal = null; ui.warn = null; }
+        if (ui.out) { ui.cal = null; ui.warn = null; ui.move = null; }
         return false;
     });
 }
@@ -10749,7 +11097,7 @@ function vacRender(widget, opts) {
     } else {
         widget.innerHTML = '<div class="vac-head-wrap">' + vacHeadHtml(plan, ui) + tabs + '</div>' +
             '<div class="vac-body">' + mainHtml + (isDay ? '<div class="vac-side">' + vacSideHtml(plan, dates, ui) + '</div>' : '') +
-            (ui.out ? vacOutHtml(plan, ui) : '') + (ui.cal ? vacCalHtml(plan, ui) : '') + (ui.warn ? vacWarnHtml(plan, ui) : '') + '</div>' + vacPlacesDatalist(plan, ui);
+            (ui.out ? vacOutHtml(plan, ui) : '') + (ui.cal ? vacCalHtml(plan, ui) : '') + (ui.warn ? vacWarnHtml(plan, ui) : '') + (ui.move ? vacMoveHtml(plan, ui) : '') + '</div>' + vacPlacesDatalist(plan, ui);
         if (isDay) widget.querySelector('.vac-side').scrollTop = sideScroll;
     }
     if (keepHead || keepSide) {
@@ -10795,6 +11143,136 @@ function vacSetName(el) { vacMutate(el, (plan) => { plan.name = el.value.trim();
 
 /** Where the trip is: the rest drawn again, the header (being typed in) kept. */
 function vacSetDest(el) { vacMutate(el, (plan) => { plan.destination = el.value.trim(); }, { head: false }); }
+
+/** The days between two dates: positive when b is later. */
+function vacDaysBetween(a, b) { return Math.round((vacDateOf(b) - vacDateOf(a)) / 86400000); }
+
+/**
+ * The whole trip moved by n days: its dates, each day with everything on it, the stays,
+ * parking, rentals and cruises, getting there and back (still the planner's), the Budget's own
+ * costs and the clashes ignored. Times of day, links and places are as they were.
+ */
+function vacShiftTrip(plan, n) {
+    if (!n || !plan.start) return;
+    const sh = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? vacAddDays(d, n) : d;
+    plan.start = sh(plan.start);
+    plan.end = sh(plan.end);
+    const days = {};
+    Object.keys(plan.days).forEach(d => {
+        const day = plan.days[d], to = sh(d);
+        (day.blocks || []).forEach(b => { if (b.legAt && b.legAt.date) b.legAt.date = sh(b.legAt.date); });
+        (day.outfits || []).forEach(r => { if (/^o\|/.test(r.id)) r.id = r.id.replace(/^o\|[^|]+\|/, 'o|' + to + '|'); });
+        days[to] = day;
+    });
+    plan.days = days;
+    (plan.stays || []).forEach(s => { s.inDate = sh(s.inDate); s.outDate = sh(s.outDate); });
+    (plan.parking || []).forEach(k => { k.fromDate = sh(k.fromDate); k.toDate = sh(k.toDate); });
+    (plan.rentals || []).forEach(r => {
+        r.pickDate = sh(r.pickDate); r.dropDate = sh(r.dropDate);
+        ['pickAuto', 'dropAuto'].forEach(k => { if (r[k]) r[k] = r[k].replace(/^[^|]*/, sh); });   // still the flights'
+    });
+    (plan.cruises || []).forEach(c => {
+        c.boardDate = sh(c.boardDate); c.leaveDate = sh(c.leaveDate);
+        const cd = {};
+        Object.keys(c.days || {}).forEach(d => { cd[sh(d)] = c.days[d]; });
+        c.days = cd;
+    });
+    (plan.extras || []).forEach(x => { x.date = sh(x.date); });
+    plan.ignoredWarnings = (plan.ignoredWarnings || []).map(k => k.replace(/\d{4}-\d{2}-\d{2}/g, sh));
+}
+
+/** Move trip: a box over the schedule, to start the trip on another day. */
+function vacMoveToggle(el) {
+    vacMutate(el, (plan, ui) => {
+        ui.move = ui.move ? null : { start: plan.start };
+        if (ui.move) { ui.out = null; ui.cal = null; ui.warn = null; }
+        return false;
+    });
+}
+
+function vacMoveHtml(plan, ui) {
+    const dates = vacDates(plan), n = dates.length, to = ui.move.start || plan.start;
+    const by = plan.start && to ? vacDaysBetween(plan.start, to) : 0;
+    const span = (a) => vacDayLabel(a, 'short') + (n > 1 ? ' – ' + vacDayLabel(vacAddDays(a, n - 1), 'short') : '');
+    const nudge = (d, label) => '<button class="vac-btn vac-move-nudge" data-d="' + d + '" onclick="vacMoveNudge(this)">' + label + '</button>';
+    const ago = Math.abs(by), unit = ago % 7 === 0 && ago ? (ago / 7) + ' week' + (ago === 7 ? '' : 's') : ago + ' day' + (ago === 1 ? '' : 's');
+    return '<div class="vac-out vac-move" role="dialog" aria-label="Move the trip">' +
+        '<div class="vac-row vac-out-bar"><b>📆 Move trip</b><span class="vac-out-gap"></span>' +
+            '<button class="vac-icon vac-out-close vac-move-close" onclick="vacMoveToggle(this)" title="Close">×</button></div>' +
+        (!n ? '<div class="vac-hint">Pick the dates of the trip first.</div>' :
+        '<div class="vac-move-body">' +
+            '<div class="vac-row"><label>Start on <input type="date" class="vac-move-start" value="' + vacEsc(to) + '" onchange="vacMoveSet(this)"></label>' +
+                nudge(-7, '− 1 week') + nudge(-1, '− 1 day') + nudge(1, '+ 1 day') + nudge(7, '+ 1 week') + '</div>' +
+            '<p class="vac-move-what">' + vacEsc(span(plan.start)) + (by ? ' → <b>' + vacEsc(span(to)) + '</b>, ' + unit + (by > 0 ? ' later' : ' earlier') : ', where it is now') + '</p>' +
+            '<div class="vac-hint">Everything moves with it: each day’s blocks, label, list and clothes; the stays, flights, parking, car rental and cruise; ' +
+                'getting there and back; the costs. Times of day stay as they are.</div>' +
+            '<div class="vac-row"><button class="vac-btn vac-move-go"' + (by ? '' : ' disabled') + ' onclick="vacMoveGo(this)">Move</button></div>' +
+        '</div>') + '</div>';
+}
+
+function vacMoveSet(el) {
+    vacMutate(el, (plan, ui) => { if (ui.move && /^\d{4}-\d{2}-\d{2}$/.test(el.value)) ui.move.start = el.value; return false; });
+}
+
+function vacMoveNudge(btn) {
+    vacMutate(btn, (plan, ui) => { if (ui.move) ui.move.start = vacAddDays(ui.move.start || plan.start, +btn.dataset.d); return false; });
+}
+
+function vacMoveGo(btn) {
+    vacMutate(btn, (plan, ui) => {
+        const by = ui.move && plan.start ? vacDaysBetween(plan.start, ui.move.start) : 0;
+        if (!by) return 'none';
+        vacShiftTrip(plan, by);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(ui.view || '')) ui.view = vacAddDays(ui.view, by);
+        if (/^day:/.test(ui.list || '')) ui.list = 'day:' + vacAddDays(ui.list.slice(4), by);
+        ui.move = null;
+    });
+}
+
+/** What of a day goes with it when it is swapped or moved: not its routine, nor what a booking or getting there and back put on it. */
+function vacDayMovable(b) { return !b.routine && !b.leg && b.kind !== 'flight' && !b.rental; }
+
+/** Move day, in a day's header: swap it with another day, or move what is planned on it there. */
+function vacMoveDayHtml(plan, date) {
+    const others = vacDates(plan).filter(d => d !== date);
+    if (!others.length) return '';
+    const opt = (op, d) => '<option value="' + op + ':' + d + '">' + vacEsc(vacDayName(plan, d, 'short')) + '</option>';
+    return '<select class="vac-btn vac-moveday" data-date="' + date + '" onchange="vacMoveDay(this)" title="Swap this day with another, or move what is planned on it there">' +
+        '<option value="">⇄ Move day</option>' +
+        '<optgroup label="Swap with">' + others.map(d => opt('swap', d)).join('') + '</optgroup>' +
+        '<optgroup label="Move to">' + others.map(d => opt('move', d)).join('') + '</optgroup></select>';
+}
+
+/**
+ * Swap: the two days trade their blocks, labels and lists. Move: the other day gets this day's
+ * blocks (in place of its meals as they came), label and list, and this day starts again with its
+ * meals. Getting ready, ending the day, flights, rentals and getting there and back stay on their days.
+ */
+function vacMoveDay(sel) {
+    const [op, to] = sel.value.split(':'), from = sel.dataset.date;
+    if (!op) return;
+    vacMutate(sel, (plan, ui) => {
+        const A = plan.days[from], B = plan.days[to];
+        if (!A || !B || from === to) return 'none';
+        const mine = A.blocks.filter(vacDayMovable), theirs = B.blocks.filter(vacDayMovable);
+        const asCame = (b) => b.meal && !b.place && !b.notes && !b.done && !b.cost && plan.meals.some(m => m.key === b.meal && m.start === b.start && m.end === b.end && m.label === b.title);
+        if (op === 'swap') {
+            A.blocks = A.blocks.filter(b => !vacDayMovable(b)).concat(theirs);
+            B.blocks = B.blocks.filter(b => !vacDayMovable(b)).concat(mine);
+            [A.label, B.label] = [B.label, A.label];
+            [A.list, B.list] = [B.list || [], A.list || []];
+        } else {
+            B.blocks = B.blocks.filter(b => !vacDayMovable(b) || !asCame(b)).concat(mine);
+            A.blocks = A.blocks.filter(b => !vacDayMovable(b)).concat(plan.meals.map(m => ({ id: vacNewId(), title: m.label, kind: 'food', meal: m.key, start: m.start, end: m.end })));
+            if ((A.label || '').trim()) B.label = A.label;
+            delete A.label;
+            B.list = (B.list || []).concat(A.list || []);
+            A.list = [];
+        }
+        [A, B].forEach(d => { if (!(d.label || '').trim()) delete d.label; });
+        ui.view = to;
+    });
+}
 
 function vacSetDates(el) {
     vacMutate(el, (plan, ui, widget) => {
@@ -10961,23 +11439,27 @@ function vacExtraField(el) {
 
 /** The Meals tab: the meals each new day starts with, and their times. */
 function vacMealsHtml(plan) {
-    const missing = vacDates(plan).filter(d => plan.meals.some(m => !plan.days[d].blocks.some(b => b.meal === m.key))).length;
+    const missing = vacDates(plan).filter(d => vacMissingDaily(plan, plan.days[d]).length).length;
+    const routines = plan.routines || [], rows = routines.filter(r => r.key === 'ready').concat(plan.meals, routines.filter(r => r.key !== 'ready'));
     return '<div class="vac-sec">\uD83C\uDF7D\uFE0F Meals each day</div>' +
-        '<div class="vac-meal-list">' + plan.meals.map(m => {
+        '<div class="vac-meal-list">' + rows.map(m => {
             const on = ' data-k="' + m.key + '" onchange="vacSetMeal(this)"';
-            return '<div class="vac-meal-row" data-k="' + m.key + '"><span class="vac-meal-tag">' + m.key.toUpperCase() + '</span>' +
+            const rt = VAC_ROUTINES.find(r => r.key === m.key);
+            return '<div class="vac-meal-row" data-k="' + m.key + '">' + (rt
+                ? '<span class="vac-meal-tag vac-routine-tag" title="' + (m.key === 'ready' ? 'Where you woke up' : 'Where you sleep') + '">' + rt.icon + '</span>'
+                : '<span class="vac-meal-tag">' + m.key.toUpperCase() + '</span>') +
                 '<input data-f="label" value="' + vacEsc(m.label) + '"' + on + '>' +
                 '<input type="time" step="900" data-f="start" value="' + vacTimeValue(m.start) + '"' + on + '> \u2013 ' +
                 '<input type="time" step="900" data-f="end" value="' + vacTimeValue(m.end) + '"' + on + '></div>';
         }).join('') + '</div>' +
-        '<div class="vac-hint">Each new day starts with these. A meal still at its old time, on any day, moves to the new one; one moved by hand stays where it was put.</div>' +
-        (missing ? '<div class="vac-hint">' + missing + (missing === 1 ? ' day is' : ' days are') + ' missing a meal: Restore meals, on that day, puts it back.</div>' : '');
+        '<div class="vac-hint">Each new day has these: getting ready where you woke up (on the first day, at home) and ending the day where you sleep (on the last, at home). A block still at its old time, on any day, moves to the new one; one moved by hand stays where it was put.</div>' +
+        (missing ? '<div class="vac-hint">' + missing + (missing === 1 ? ' day is' : ' days are') + ' missing a meal, getting ready or ending the day: Restore meals, on that day, puts it back.</div>' : '');
 }
 
 /** A meal's default changes; on each day, that meal moves with it where it has not been moved. Saved without drawing, so the next field keeps the focus. */
 function vacSetMeal(el) {
     vacMutate(el, (plan) => {
-        const m = plan.meals.find(x => x.key === el.dataset.k);
+        const isRoutine = VAC_ROUTINES.some(r => r.key === el.dataset.k), m = (isRoutine ? plan.routines : plan.meals).find(x => x.key === el.dataset.k);
         if (!m) return 'none';
         const old = Object.assign({}, m), f = el.dataset.f;
         if (f === 'label') m.label = el.value.trim() || old.label;
@@ -10991,14 +11473,20 @@ function vacSetMeal(el) {
             }
         }
         Object.values(plan.days).forEach(day => day.blocks.forEach(b => {
-            if (b.meal !== m.key) return;
+            if ((isRoutine ? b.routine : b.meal) !== m.key) return;
             if (b.start === old.start && b.end === old.end) { b.start = m.start; b.end = m.end; }
             if (b.title === old.label) b.title = m.label;
         }));
     }, { draw: false });
     // A start past the end moved the end with it (or the other way): the row shows it.
-    const row = el.closest('.vac-meal-row'), m = vacGetData(vacGetToolId(el)).meals.find(x => x.key === el.dataset.k);
+    const p2 = vacGetData(vacGetToolId(el)), row = el.closest('.vac-meal-row'), m = p2.meals.concat(p2.routines || []).find(x => x.key === el.dataset.k);
     if (row && m) ['start', 'end'].forEach(f => { const x = row.querySelector('[data-f="' + f + '"]'); if (x !== el) x.value = vacTimeValue(m[f]); });
+}
+
+/** The meals and routine a day no longer has, each as the trip sets it. */
+function vacMissingDaily(plan, day) {
+    return plan.meals.filter(m => !day.blocks.some(b => b.meal === m.key))
+        .concat((plan.routines || []).filter(r => !day.blocks.some(b => b.routine === r.key)));
 }
 
 function vacRestoreMeals(btn) {
@@ -11007,6 +11495,7 @@ function vacRestoreMeals(btn) {
         if (!day) return 'none';
         plan.meals.filter(m => !day.blocks.some(b => b.meal === m.key)).forEach(m =>
             day.blocks.push({ id: vacNewId(), title: m.label, kind: 'food', meal: m.key, start: m.start, end: m.end }));
+        (plan.routines || []).filter(r => !day.blocks.some(b => b.routine === r.key)).forEach(r => day.blocks.push(vacRoutineBlock(plan, r.key)));
     });
 }
 
@@ -11395,18 +11884,20 @@ function vacSavePlace(btn) {
     vacMutate(btn, (plan) => {
         const f = vacFind(plan, btn.closest('.vac-form').dataset.id);
         if (!f || !f.block.place) return 'none';
-        plan.places.push(Object.assign({ id: vacNewId('p') }, vacCopyPlace(f.block.place)));
+        const type = { food: 'food', activity: 'activity', travel: 'transport', rest: 'stay' }[f.block.kind] || 'other';
+        plan.places.push(Object.assign({ id: vacNewId('p') }, vacCopyPlace(f.block.place), { type }));
     });
 }
 
 function vacAddPlace(el) {
     const box = el.closest('.vac-add-place');
     const label = box.querySelector('.vac-np-label').value.trim(), addr = box.querySelector('.vac-np-addr').value;
+    const typeSel = box.querySelector('.vac-np-type'), type = typeSel ? typeSel.value : 'other';
     vacMutate(el, (plan) => {
         const p = vacParsePlace(addr) || { label: '', address: '' };
         if (label) p.label = label;
         if (!p.label && !p.address && !p.url) return 'none';
-        plan.places.push(Object.assign({ id: vacNewId('p') }, vacCopyPlace(p)));
+        plan.places.push(Object.assign({ id: vacNewId('p') }, vacCopyPlace(p), { type }));
     });
 }
 
@@ -11414,6 +11905,59 @@ function vacPlaceKey(input, e) { if (e.key === 'Enter') { e.preventDefault(); va
 
 function vacRemovePlace(btn) {
     vacMutate(btn, (plan) => { plan.places.splice(+btn.dataset.i, 1); });
+}
+
+/**
+ * A rental's pick-up or return as the flights would have it: picked up when you are out of the
+ * airport after the first flight lands (`exitMin` after landing), returned in time for the last
+ * one (take-off, less the time at the airport, the shuttle from the counter and the return), as
+ * getting there and back work them out, with their flights and settings. Null with no flight.
+ */
+function vacRentalDefault(plan, at) {
+    const which = at === 'pick' ? 'out' : 'back';
+    const o = vacJourneyOpts({ journeys: JSON.parse(JSON.stringify(plan.journeys || {})) }, which);
+    const F = vacJourneyFlight(plan, which, o);
+    if (!F) return null;
+    const fl = F.b.flight || {}, name = vacBlockInfo(plan, F.b).title;
+    if (at === 'pick') {
+        const land = fl.arrive != null ? fl.arrive : F.b.end;
+        return { date: vacAddDays(F.date, fl.arriveDay || 0), time: Math.min(1440, land + o.exitMin),
+            why: 'From ' + name + ', landing ' + vacTimeLabel(land) + ', and ' + vacDur(o.exitMin) + ' to get out' };
+    }
+    return { date: F.date, time: Math.max(0, F.b.start - plan.airportLead - o.shuttleMin - (o.returnMin || 0)),
+        why: 'From ' + name + ', taking off ' + vacTimeLabel(F.b.start) + ': ' + vacDur(plan.airportLead) + ' at the airport, ' +
+            vacDur(o.shuttleMin) + ' shuttle, ' + vacDur(o.returnMin || 0) + ' to return it' };
+}
+
+/**
+ * Each rental's pick-up and return follow the flights while they are as the flights had them
+ * (`pickAuto` / `dropAuto`: the date and time last given). One with no time yet takes them, unless
+ * its date was typed to another day; a time typed is kept. Blocks the card put on follow.
+ */
+function vacRentalDefaults(plan) {
+    const dates = vacDates(plan);
+    (plan.rentals || []).forEach(r => {
+        let changed = false;
+        ['pick', 'drop'].forEach(at => {
+            const d = vacRentalDefault(plan, at);
+            if (!d) return;
+            const cur = (r[at + 'Date'] || '') + '|' + (r[at + 'Time'] != null ? r[at + 'Time'] : '');
+            const fresh = r[at + 'Time'] == null && (!r[at + 'Date'] || r[at + 'Date'] === d.date || r[at + 'Date'] === (at === 'pick' ? dates[0] : dates[dates.length - 1]));
+            const key = d.date + '|' + d.time;
+            // As the flights had it, or already what they give (set by getting there and back): it follows them.
+            if (cur !== r[at + 'Auto'] && !fresh && cur !== key) return;
+            if (cur !== key) { r[at + 'Date'] = d.date; r[at + 'Time'] = d.time; changed = true; }
+            r[at + 'Auto'] = key;
+        });
+        if (changed) vacRentalFollow(plan, r);
+    });
+}
+
+/** Under a rental's date and time: that the flight set them, and how. */
+function vacRentalFromHtml(plan, r, at) {
+    const d = vacRentalDefault(plan, at), cur = (r[at + 'Date'] || '') + '|' + (r[at + 'Time'] != null ? r[at + 'Time'] : '');
+    return d && cur === r[at + 'Auto'] && cur === d.date + '|' + d.time
+        ? '✈️ ' + vacEsc(d.why) + '. It follows the flight until you change it.' : '';
 }
 
 /** A car rental's card: who, what, where and when it is picked up and returned, the booking. */
@@ -11428,8 +11972,10 @@ function vacRentalCardHtml(plan, r, i, toolId) {
         '<div class="vac-row">' + field('Company', 'company', ' placeholder="Example Rentals"') + field('Car', 'car', ' placeholder="Compact SUV"') + '</div>' +
         place('Pick up at', 'pickPlace', 'The counter: address, Maps link or a saved place') +
         '<div class="vac-row"><label>Pick up' + date('pickDate') + '</label><label>&nbsp;' + time('pickTime') + '</label></div>' +
+        '<div class="vac-hint vac-rental-from" data-at="pick">' + vacRentalFromHtml(plan, r, 'pick') + '</div>' +
         place('Return to', 'dropPlace', 'Where it was picked up') +
         '<div class="vac-row"><label>Return' + date('dropDate') + '</label><label>&nbsp;' + time('dropTime') + '</label></div>' +
+        '<div class="vac-hint vac-rental-from" data-at="drop">' + vacRentalFromHtml(plan, r, 'drop') + '</div>' +
         '<div class="vac-row">' + field('Confirmation', 'conf') + field('Cost', 'cost') + '</div>' +
         '<label>Notes<textarea data-f="notes" rows="2"' + on + '>' + vacEsc(r.notes || '') + '</textarea></label>' +
         '<div class="vac-row vac-rental-schedrow">' + vacRentalSchedHtml(plan, r) + '</div>' +
@@ -11526,8 +12072,15 @@ function vacRentalField(el) {
     const links = card.querySelector('.vac-rental-links'), next = document.createElement('span');
     next.innerHTML = vacRentalLinksHtml(r);
     if (next.innerHTML !== links.innerHTML) links.innerHTML = next.innerHTML;
-    const sched = card.querySelector('.vac-rental-schedrow'), html = vacRentalSchedHtml(vacGetData(vacGetToolId(card)), r);
+    const now = vacGetData(vacGetToolId(card)), sched = card.querySelector('.vac-rental-schedrow'), html = vacRentalSchedHtml(now, r);
     if (sched && sched.innerHTML !== html) sched.innerHTML = html;
+    ['pick', 'drop'].forEach(at => {
+        const dIn = card.querySelector('[data-f="' + at + 'Date"]'), tIn = card.querySelector('[data-f="' + at + 'Time"]'), from = card.querySelector('.vac-rental-from[data-at="' + at + '"]');
+        // Not the field being typed in, unless it was emptied and the flight filled it.
+        if (dIn && (dIn !== el || !el.value) && dIn.value !== (r[at + 'Date'] || '')) dIn.value = r[at + 'Date'] || '';
+        if (tIn && (tIn !== el || !el.value) && tIn.value !== (r[at + 'Time'] != null ? vacTimeValue(r[at + 'Time']) : '')) tIn.value = r[at + 'Time'] != null ? vacTimeValue(r[at + 'Time']) : '';
+        if (from) from.innerHTML = vacRentalFromHtml(now, r, at);
+    });
 }
 
 function vacParkAdd(btn) {
@@ -11703,6 +12256,305 @@ function vacItemEdit(span) {
     input.addEventListener('blur', () => finish(true));
 }
 
+// ✨ where Chrome's own model can run, on the device. It reads the trip as the planner
+// writes it out, and writes about it; what it suggests the planner places, at times it finds.
+const VAC_AI_SYSTEM = 'You help a person plan their own trip. Be brief, plain and concrete. Use only what the plan says: ' +
+    'never invent bookings, prices, opening hours or times, and never name a business, restaurant or attraction that the plan ' +
+    'or the person did not name. Reply with the result only: no preface, no closing remarks.';
+const VAC_AI_PARTS = { morning: [540, 720], afternoon: [720, 1080], evening: [1080, 1320] };
+const VAC_AI_IDEAS_SCHEMA = { type: 'object', required: ['ideas'], properties: { ideas: { type: 'array', items: { type: 'object',
+    required: ['title', 'kind', 'minutes', 'part'], properties: { title: { type: 'string' },
+    kind: { type: 'string', enum: ['activity', 'food', 'rest'] }, minutes: { type: 'integer' },
+    part: { type: 'string', enum: Object.keys(VAC_AI_PARTS) }, note: { type: 'string' } } } } } };
+const VAC_AI_PACK_SCHEMA = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'string' } } } };
+
+/**
+ * The trip as the model reads it: the planner's own write-up (vacMarkdown), without the
+ * confirmation numbers, and short enough for a small model: no map links, routes, walks
+ * between blocks or what each person wears (the clothes, once, at the end).
+ */
+function vacAIText(plan, date) {
+    const md = vacMarkdown(plan, { date: date || undefined, lists: !date, conf: false });
+    const out = [];
+    let skip = false;
+    md.split('\n').forEach(line => {
+        if (skip && /^\s+-/.test(line)) return;
+        skip = false;
+        if (/^- \uD83D\uDC55 Wear:/.test(line)) { skip = true; return; }
+        if (/^- \uD83D\uDDFA\uFE0F Route/.test(line) || /^\s+- \u21B3/.test(line)) return;
+        out.push(line.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'));
+    });
+    const head = [];
+    if (plan.destination) head.push('Destination: ' + plan.destination + '.');
+    const who = (plan.people || []).map(p => p.name).filter(Boolean);
+    if (who.length) head.push('Travelling: ' + who.join(', ') + '.');
+    const clothes = new Set();
+    vacDates(plan).filter(d => !date || d === date).forEach(d => (plan.days[d].outfits || []).forEach(r =>
+        Object.values(r.items || {}).forEach(c => String((c && c.text) || '').split(',').forEach(x => { x = x.trim(); if (x) clothes.add(x); }))));
+    const text = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return (head.length ? head.join(' ') + '\n\n' : '') + text + (clothes.size ? '\n\nClothes planned: ' + Array.from(clothes).join(', ') + '.' : '');
+}
+
+/** What the planner itself can see wants looking at, for Check my plan: worked out here, not by the model. */
+function vacAIFacts(plan) {
+    const dates = vacDates(plan), out = [];
+    vacWarnings(plan).active.forEach(w => out.push((w.soft ? 'Missing on ' + vacDayLabel(w.date, 'short') + ': ' : 'Clash: ') + w.text + (w.soft ? '.' : '')));
+    const empty = dates.filter(d => !vacHasPlans(plan, plan.days[d]));
+    if (empty.length) out.push('Nothing planned yet beyond meals and the daily routine: ' + empty.map(d => vacDayLabel(d, 'short')).join(', ') + '.');
+    if (dates.length > 1) {
+        const noBed = dates.slice(0, -1).filter(d => !vacStaysOn(plan, d).night);
+        if (noBed.length) out.push('No place to stay set for the night of ' + noBed.map(d => vacDayLabel(d, 'short')).join(', ') + '.');
+    }
+    (plan.lists || []).forEach(l => {
+        const left = (l.items || []).filter(i => !i.done && String(i.text || '').trim());
+        if (!left.length) return;
+        if (/book/i.test(l.name)) out.push('Not booked yet (' + l.name + '): ' + left.map(i => i.text).join(', ') + '.');
+        else out.push(l.name + ': ' + left.length + ' of ' + l.items.length + ' not done yet.');
+    });
+    const t = vacBudgetTotals(plan), m = (n) => vacMoneyText(plan, n);
+    if (t.limit != null) out.push(t.left < 0 ? 'Over the budget of ' + m(t.limit) + ' by ' + m(-t.left) + '.' : m(t.left) + ' of the budget of ' + m(t.limit) + ' is left.');
+    if (t.toPay > 0) out.push(m(t.toPay) + ' of the costs is still to pay.');
+    if (t.uncounted.length) out.push('Costs with no amount that could be read: ' + t.uncounted.map(l => l.label).join(', ') + '.');
+    return out;
+}
+
+/** What ✨ works on: the day being looked at, else the whole trip. */
+function vacAITarget(toolId) {
+    const plan = vacGetData(toolId), dates = vacDates(plan), ui = vacUiOf(toolId);
+    const date = dates.includes(ui.view) ? ui.view : null;
+    if (!dates.length) return { scope: 'whole', kind: 'trip', toolId, text: '', tripText: '', emptyLabel: 'No dates yet: pick the trip\u2019s dates first.' };
+    const day = date && plan.days[date];
+    const pack = (plan.lists || []).find(l => /pack/i.test(l.name));
+    return {
+        scope: 'whole', kind: date ? 'day' : 'trip', toolId, date,
+        text: vacAIText(plan, date), tripText: date ? vacAIText(plan, null) : null,
+        dayName: date ? vacDayName(plan, date, 'long') : '',
+        destination: plan.destination || '',
+        facts: vacAIFacts(plan),
+        packing: pack ? pack.items.map(i => i.text).filter(Boolean) : [],
+        packName: pack ? pack.name : 'Packing',
+        label: date ? 'On ' + vacDayName(plan, date, 'short') + ' (' + day.blocks.length + ' blocks)' : 'On the trip (' + dates.length + (dates.length === 1 ? ' day)' : ' days)')
+    };
+}
+
+/** Where an idea fits on a day: the first free stretch in its part of the day, a quarter of an hour clear of what is there. */
+function vacAIPlace(plan, date, ideas) {
+    const day = plan.days[date], busy = (day ? day.blocks : []).map(b => [b.start, b.end]);
+    const h = plan.hours || [6, 23], lo = h[0] * 60, hi = Math.min(1440, h[1] * 60), pad = 15;
+    return ideas.map(x => {
+        const [a, b] = VAC_AI_PARTS[x.part] || VAC_AI_PARTS.afternoon;
+        let at = null;
+        for (let s = Math.max(a, lo); s <= Math.min(b, hi) - 15 && at == null; s += 15) {
+            const e = s + x.minutes;
+            if (e > hi) break;
+            if (busy.every(([bs, be]) => e + pad <= bs || s >= be + pad)) at = s;
+        }
+        if (at != null) busy.push([at, at + x.minutes]);
+        return Object.assign({}, x, { start: at, end: at != null ? at + x.minutes : null });
+    });
+}
+
+/** The ideas as the planner can take them: short titles, kinds it knows, lengths it can place. */
+function vacAICleanIdeas(json, target) {
+    const text = (s, n) => String(s == null ? '' : s).replace(/^\s*(?:[-*+]|\d+[.)])\s*/, '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const ideas = (json && Array.isArray(json.ideas) ? json.ideas : []).map(x => ({
+        title: text(x && x.title, 60),
+        kind: ['activity', 'food', 'rest'].includes(x && x.kind) ? x.kind : 'activity',
+        minutes: Math.max(15, Math.min(240, Math.round((Number(x && x.minutes) || 60) / 15) * 15)),
+        part: VAC_AI_PARTS[x && x.part] ? x.part : 'afternoon',
+        note: text(x && x.note, 200)
+    })).filter(x => x.title).slice(0, 8);
+    if (!ideas.length) throw new Error('No ideas came back. Try saying a little more about what you feel like.');
+    const plan = vacGetData(target.toolId);
+    if (!plan.days[target.date]) throw new Error('That day is no longer in the trip.');
+    return vacAIPlace(plan, target.date, ideas);
+}
+
+function vacAIIdeasPreview(ideas, target) {
+    const esc = (s) => String(s).replace(/([\\`*_[\]<>#|])/g, '\\$1');
+    const icon = (k) => (VAC_KINDS.find(x => x.id === k) || VAC_KINDS[1]).icon;
+    const fit = ideas.filter(x => x.start != null), left = ideas.filter(x => x.start == null);
+    return (fit.length ? fit.map(x => '- ' + icon(x.kind) + ' **' + vacTimeLabel(x.start) + '\u2013' + vacTimeLabel(x.end) + '** ' + esc(x.title) +
+        (x.note ? ' \u2014 ' + esc(x.note) : '')).join('\n') : '*None of them fits on the day as it is.*') +
+        (left.length ? '\n\n*No room in the ' + Array.from(new Set(left.map(x => x.part))).join(' or ') + ', so left out:* ' + left.map(x => esc(x.title)).join(', ') : '') +
+        '\n\nThe times are the planner\u2019s: the first free stretch in each part of the day. No places are set: add one to a block to get its directions.';
+}
+
+/** Packing items as the list can take them: no bullets or boxes, none it has already, none twice. */
+function vacAICleanPacking(json, target) {
+    const have = new Set((target.packing || []).map(t => t.toLowerCase().trim()));
+    const items = [];
+    (json && Array.isArray(json.items) ? json.items : []).forEach(t => {
+        t = String(t == null ? '' : t).replace(/^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[ xX]?\]\s*)?/, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        const k = t.toLowerCase();
+        if (t && !have.has(k)) { have.add(k); items.push(t); }
+    });
+    if (!items.length) throw new Error('Nothing new came back for the list: it may have everything already.');
+    return items.slice(0, 30);
+}
+
+function vacAIPackingPreview(items, target) {
+    return items.map(t => '- ' + String(t).replace(/([\\`*_[\]<>#|])/g, '\\$1')).join('\n') +
+        '\n\n*Added to ' + (target.packName || 'Packing') + ', unticked. What it has already is left out.*';
+}
+
+/** Ideas onto their day, or items onto the packing list, through the ordinary save, so Undo takes them back. */
+function vacAIApply(toolId, result, how, target, info) {
+    if (!info || !info.data) return false;
+    const plan = vacGetData(toolId);
+    if (info.action === 'ideas') {
+        const day = plan.days[target.date];
+        if (!day) return false;
+        const placed = vacAIPlace(plan, target.date, info.data.map(x => ({ title: x.title, kind: x.kind, minutes: x.minutes, part: x.part, note: x.note })))
+            .filter(x => x.start != null);
+        if (!placed.length) return false;
+        placed.forEach(x => day.blocks.push(Object.assign({ id: vacNewId(), title: x.title, kind: x.kind, start: x.start, end: x.end }, x.note ? { notes: x.note } : {})));
+    } else if (info.action === 'packing') {
+        let list = (plan.lists || []).find(l => /pack/i.test(l.name));
+        if (!list) { list = { id: vacNewId('l'), name: 'Packing', items: [] }; (plan.lists = plan.lists || []).unshift(list); }
+        const have = new Set(list.items.map(i => String(i.text || '').toLowerCase().trim()));
+        info.data.forEach(t => { if (!have.has(t.toLowerCase())) { have.add(t.toLowerCase()); list.items.push({ text: t, done: false }); } });
+    } else return false;
+    vacSaveData(toolId, plan);
+    const widget = document.querySelector('.tool[data-tool="' + CSS.escape(toolId) + '"] .vac-widget');
+    if (widget) vacRender(widget);
+    return true;
+}
+
+/**
+ * A made-up week by the sea, for the guide's "Try it" link: home to the airport and back
+ * through the parking and a rental car, two places to stay, a day a tab with its label,
+ * blocks with places, costs and travel times, a ferry with the hike linked after it, three
+ * people, the lists and a budget. Every name and place in it is invented.
+ */
+function vacExamplePlan() {
+    const p = vacDefaultPlan();
+    const D = ['2027-07-10', '2027-07-11', '2027-07-12', '2027-07-13', '2027-07-14', '2027-07-15'];
+    Object.assign(p, { name: 'A week at Seabright Bay', start: D[0], end: D[5], destination: 'Seabright Bay', currency: '$', budget: '4200' });
+    vacEnsureDays(p);
+    const place = (label, address) => ({ label, address });
+    const home = place('Home', '12 Example Street, Hometown');
+    const inn = place('Harbor Inn', '4 Quay Road, Seabright Bay'), cottage = place('Dune Cottage', '27 Marram Lane, Seabright Bay');
+    const kayak = place('Seabright Kayaks', '1 Boathouse Pier, Seabright Bay'), light = place('Point Lighthouse', 'End of Point Road, Seabright Bay');
+    const ferry = place('Ferry Landing', 'Ferry Road, Seabright Bay'), island = place('Gull Island', '');
+    const shack = place('The Fish Shack', '9 Quay Road, Seabright Bay'), pound = place('Lobster Pound', '30 Harbor Street, Seabright Bay');
+    const market = place('Farmers Market', 'Town Green, Seabright Bay'), museum = place('Maritime Museum', '2 Harbor Street, Seabright Bay');
+    const cafe = place('Driftwood Café', '15 Marram Lane, Seabright Bay'), beach = place('North Beach', 'Shore Road, Seabright Bay');
+    const lot = place('Lot B Parking', 'Airport Road, Hometown'), counter = place('Example Cars counter', 'Arrivals hall, Seabright airport');
+    p.home = home;
+    p.people = [{ id: 'u1', name: 'Sam', color: VAC_PEOPLE_COLORS[0] }, { id: 'u2', name: 'Alex', color: VAC_PEOPLE_COLORS[1] }, { id: 'u3', name: 'Riley', color: VAC_PEOPLE_COLORS[2] }];
+    p.stays = [
+        { id: 's1', place: vacCopyPlace(inn), inDate: D[0], inTime: 900, outDate: D[3], outTime: 660, conf: 'HI-4821', cost: '$690', phone: '555-0142', notes: 'Harbor-view room, breakfast included' },
+        { id: 's2', place: vacCopyPlace(cottage), inDate: D[3], inTime: 960, outDate: D[5], outTime: 600, conf: 'DC-77', cost: '$480', phone: '555-0187', notes: 'Key in the lockbox, code by text' }
+    ];
+    p.parking = [{ id: 'k1', lot: vacCopyPlace(lot), fromDate: D[0], fromTime: null, toDate: D[5], toTime: null, conf: 'LB-3307', cost: '$84', spot: 'Row 14' }];
+    p.rentals = [{ id: 'r1', company: 'Example Cars', car: 'Compact SUV', pickPlace: vacCopyPlace(counter), pickDate: D[0], pickTime: null,
+        dropPlace: null, dropDate: D[5], dropTime: null, conf: 'EC-55190', cost: '$310', notes: '' }];
+    const types = ['stay', 'stay', 'activity', 'sight', 'transport', 'outdoors', 'food', 'food', 'shopping', 'sight', 'food', 'outdoors'];
+    p.places = [inn, cottage, kayak, light, ferry, island, shack, pound, market, museum, cafe, beach].map((x, i) => Object.assign({ id: 'pl' + (i + 1) }, x, { type: types[i] }));
+    p.placesGrouped = true;
+    const day = (d) => p.days[d];
+    const meal = (d, key) => day(d).blocks.find(b => b.meal === key);
+    const add = (d, b) => { const x = Object.assign({ id: vacNewId() }, b); if (x.place) x.place = vacCopyPlace(x.place); day(d).blocks.push(x); return x; };
+    const flight = (d, number, from, to, start, arrive, seat, conf) => add(d, { kind: 'flight', title: '', start, end: arrive,
+        flight: { number, from, to, arrive, arriveDay: 0, seat, gate: '', conf } });
+
+    // Saturday: getting there.
+    day(D[0]).label = 'Getting there';
+    Object.assign(meal(D[0], 'am'), { start: 420, end: 450, title: 'Breakfast at home', place: vacCopyPlace(home) });
+    [1, 2, 3].forEach(i => Object.assign(meal(D[i], 'am'), { place: vacCopyPlace(inn) }));   // breakfast included
+    [4, 5].forEach(i => Object.assign(meal(D[i], 'am'), { place: vacCopyPlace(cottage) }));
+    Object.assign(day(D[0]).blocks.find(b => b.routine === 'ready'), { start: 375, end: 420 });
+    Object.assign(flight(D[0], 'EX 214', 'Hometown', 'Seabright', 630, 765, '14A–C', 'QX7RT2'), { cost: '$1,080', paid: true, notes: 'Round trip for three' });
+    Object.assign(meal(D[0], 'xm'), { start: 870, end: 930, title: 'Lunch', place: vacCopyPlace(shack) });
+    add(D[0], { kind: 'activity', title: 'Walk along the harbor', start: 1050, end: 1110, place: inn });
+    Object.assign(meal(D[0], 'pm'), { start: 1140, end: 1230, place: vacCopyPlace(shack), cost: '$95' });
+
+    // Sunday: the water.
+    day(D[1]).label = 'Beach day';
+    add(D[1], { kind: 'activity', title: 'Kayak tour', start: 570, end: 720, place: kayak, cost: '$165', paid: true, notes: 'Bring water shoes' });
+    Object.assign(meal(D[1], 'xm'), { start: 750, end: 810, place: vacCopyPlace(beach), title: 'Picnic lunch' });
+    add(D[1], { kind: 'rest', title: 'Nap', start: 840, end: 930, place: inn });
+    add(D[1], { kind: 'activity', title: 'Point Lighthouse', start: 960, end: 1050, place: light, cost: '$18' });
+    Object.assign(meal(D[1], 'pm'), { place: vacCopyPlace(pound), cost: '$140' });
+
+    // Monday: the island, the hike linked right after the ferry.
+    day(D[2]).label = 'Island day';
+    const out = add(D[2], { kind: 'travel', title: 'Ferry to Gull Island', start: 540, end: 585, place: ferry, cost: '$42', paid: true });
+    const hike = add(D[2], { kind: 'activity', title: 'Gull Island hike', start: 585, end: 735, place: island, link: out.id, linkGap: 0 });
+    Object.assign(meal(D[2], 'xm'), { start: 750, end: 810, place: vacCopyPlace(island), title: 'Picnic lunch' });
+    add(D[2], { kind: 'travel', title: 'Ferry back', start: 900, end: 945, place: ferry });
+    Object.assign(meal(D[2], 'pm'), { place: vacCopyPlace(shack), cost: '$110' });
+    void hike;
+
+    // Tuesday: on to the cottage.
+    day(D[3]).label = 'To the cottage';
+    add(D[3], { kind: 'drive', title: 'Drive to Dune Cottage', start: 690, end: 720, drive: { from: vacCopyPlace(inn), to: vacCopyPlace(cottage), stops: [] } });
+    add(D[3], { kind: 'food', title: 'Coffee', start: 735, end: 750, place: cafe });
+    Object.assign(meal(D[3], 'xm'), { start: 780, end: 840, place: vacCopyPlace(cafe) });
+    add(D[3], { kind: 'activity', title: 'North Beach', start: 870, end: 1020, place: beach });
+    Object.assign(meal(D[3], 'pm'), { place: vacCopyPlace(cottage), title: 'Dinner at the cottage' });
+
+    // Wednesday: in town.
+    day(D[4]).label = 'Town day';
+    add(D[4], { kind: 'activity', title: 'Farmers Market', start: 570, end: 660, place: market });
+    add(D[4], { kind: 'activity', title: 'Maritime Museum', start: 690, end: 780, place: museum, cost: '$36' });
+    Object.assign(meal(D[4], 'xm'), { start: 810, end: 870, place: vacCopyPlace(museum), title: 'Lunch at the museum caf\u00E9' });
+    Object.assign(meal(D[4], 'pm'), { place: vacCopyPlace(pound), title: 'Last dinner out', cost: '$150' });
+
+    // Thursday: home.
+    day(D[5]).label = 'Home';
+    flight(D[5], 'EX 215', 'Seabright', 'Hometown', 900, 1040, '22D–F', 'QX7RT2');
+    Object.assign(meal(D[5], 'xm'), { start: 810, end: 855, title: 'Lunch at the airport' });
+    Object.assign(meal(D[5], 'pm'), { start: 1140, end: 1200, title: 'Dinner at home', place: vacCopyPlace(home) });
+
+    // Travel times set once, for the pairs the days go between.
+    p.travelTimes = {};
+    const tt = (a, b, min, mode) => { p.travelTimes[vacGapKey(a, b)] = { min, mode }; };
+    tt(inn, kayak, 10, 'walk'); tt(kayak, beach, 15, 'walk'); tt(beach, inn, 15, 'walk'); tt(inn, light, 20, 'drive');
+    tt(light, pound, 15, 'drive'); tt(inn, ferry, 10, 'walk'); tt(ferry, shack, 10, 'walk'); tt(cottage, cafe, 5, 'walk');
+    tt(cafe, beach, 10, 'drive'); tt(cottage, market, 15, 'drive'); tt(market, museum, 10, 'walk'); tt(museum, pound, 5, 'walk');
+    tt(inn, shack, 5, 'walk'); tt(shack, inn, 5, 'walk');
+    tt(inn, cottage, 30, 'drive'); tt(beach, cottage, 10, 'drive'); tt(pound, cottage, 15, 'drive'); tt(pound, inn, 15, 'drive');
+
+    // Getting there and back: home, the drive, the lot's shuttle, the flight, the rental car.
+    p.journeys = {
+        out: { driveMin: 30, shuttleMin: 15, exitMin: 30, transferMode: 'rental', transferMin: 40, pickupMin: 30 },
+        back: { driveMin: 30, shuttleMin: 15, transferMode: 'rental', transferMin: 40, returnMin: 15 }
+    };
+    vacJourneyApplyTo(p, 'out');
+    vacJourneyApplyTo(p, 'back');
+    const gate = day(D[5]).blocks.find(b => b.leg === 'back:airport');
+    if (gate && gate.place) meal(D[5], 'xm').place = vacCopyPlace(gate.place);
+    // The drives and shuttles getting there and back made take as long as they were given.
+    D.forEach(d => vacDriveChips(p, d).filter(g => g.block.leg && !g.missing && g.min == null && g.key).forEach(g => {
+        p.travelTimes[g.key] = { min: g.len, mode: g.mode };
+    }));
+
+    // The lists, part done, and a cost of the Budget tab's own.
+    p.lists[0].items.forEach((x, i) => { x.done = i < 2; });
+    p.lists[0].items.push({ text: 'Water shoes', done: false }, { text: 'Sunscreen', done: false });
+    p.lists[1].items.forEach(x => { x.done = true; });
+    day(D[1]).list = [{ text: 'Book the kayak tour for 9:30', done: true }, { text: 'Pack the picnic', done: false }];
+    p.extras = [{ id: 'x1', label: 'Groceries for the cottage', cat: 'food', date: D[3], cost: '$120', paid: false }];
+    return p;
+}
+
+/**
+ * #tool/vacation-planner?example=1 fills a planner with nothing in it yet with the made-up
+ * trip the guide shows. A planner already in use is left alone: a link never overwrites a trip.
+ */
+function vacApplyHashParams(toolId, params) {
+    if (!params || !params.example) return;
+    const widget = document.querySelector('.tool[data-tool="' + CSS.escape(toolId) + '"] .vac-widget');
+    if (!widget || !widget.dataset.inited) { setTimeout(() => vacApplyHashParams(toolId, params), 200); return; }
+    const cur = vacGetData(toolId);
+    if (cur.start || cur.name || (cur.places || []).length || (cur.stays || []).length) return;
+    vacSaveData(toolId, vacExamplePlan());
+    vacUi.delete(toolId);
+    vacRender(widget);
+}
+
 function vacInit() {
     document.querySelectorAll('.vac-widget').forEach(widget => {
         if (widget.dataset.inited || !vacGetToolId(widget)) return;
@@ -11738,7 +12590,7 @@ function vacInit() {
     var bnoiseFunctions = [bnoiseGetToolId, bnoiseGetWidget, bnoiseInit, bnoiseBuildBrownBuffer, bnoiseBuildWhiteBuffer, bnoiseBuildBuffer, bnoiseSetupWind, bnoiseSetupRain, bnoiseScheduleRainDrop, bnoiseSetupFire, bnoiseScheduleFireCrackle, bnoiseStart, bnoiseStop, bnoiseDrawIdle, bnoiseDrawFrame, bnoiseToggle, bnoiseSetVolume, bnoiseSetType, bnoiseSetTimer];
     var rcpFunctions = [rcpGetToolId, rcpGetData, rcpSaveData, rcpParse, rcpLayout, rcpBuildTableHtml, rcpGetWidget, rcpRender, rcpRenderTable, rcpActiveOutput, rcpInit, rcpOnInput, rcpOnKeyDown, rcpWrapText, rcpExportPng, rcpCopyHtml, rcpShowHelp];
     var agtFunctions = [agtGetToolId, agtGetWidget, agtGetData, agtSaveData, agtClock, agtLength, agtTimeOfDay, agtScale, agtLive, agtPlanSecs, agtEditHtml, agtSoundHtml, agtReadRows, agtEdit, agtGrow, agtOpenNotes, agtNotesToggle, agtAdd, agtRemove, agtMove, agtNameKey, agtDragStart, agtDragOver, agtDragLeave, agtDrop, agtDragEnd, agtSound, agtStartOpen, agtStartCancel, agtPick, agtTarget, agtFitted, agtPreview, agtStartGo, agtTickItems, agtNotesHtml, agtTickItem, agtBakeTicks, agtRunNotesHtml, agtNotesEdit, agtNotesDone, agtNotesKey, agtNotesInput, agtCopyNotes, agtCoverText, agtRunHtml, agtDoneHtml, agtRender, agtTick, agtEnsureTicker, agtChime, agtChange, agtNext, agtBack, agtPause, agtAddMinute, agtFit, agtStop, agtAIMins, agtAITarget, agtAICleanDraft, agtAIDraftPreview, agtAIApply, agtInit];
-    var vacFunctions = [vacGetToolId, vacGetWidget, vacEsc, vacNewId, vacUiOf, vacDefaultPlan, vacMigrateStay, vacCruisePlaceOn, vacCruiseStays, vacAllAboard, vacStaysOn, vacDayHome, vacIsHome, vacDur, vacStayPlaces, vacGetData, vacSaveData, vacIso, vacDateOf, vacDates, vacSeedDay, vacEnsureDays, vacPresetOf, vacPresetItems, vacRowTouched, vacEnsureOutfits, vacSortedOutfits, vacHasPlans, vacParseTime, vacTimeValue, vacTimeLabel, vacHourLabel, vacDayLabel, vacDayText, vacDayName, vacTabText, vacSetDayLabel, vacParsePlace, vacPlaceQuery, vacApplyNear, vacPlaceTarget, vacPlaceTargetHtml, vacNamesAgree, vacRenamePlace, vacFixPins, vacPlaceText, vacPlaceName, vacPlaceUrl, vacRouteStop, vacSamePlace, vacCopyPlace, vacRouteStops, vacRouteUrl, vacDirUrl, vacAddDays, vacAirportPlace, vacFlightStatusUrl, vacBlockStops, vacDriveUrl, vacDriveOrigin, vacFlightTimes, vacFlightTimesHtml, vacFlightEnd, vacResolvePlace, vacPlaceInput, vacDayEvents, vacDayEventsHtml, vacPerson, vacWearGroups, vacWearText, vacClothesHtml, vacClothesTableHtml, vacPackedCount, vacPresetsHtml, vacTogglePresets, vacClothesFilter, vacClothesRefresh, vacCellEdit, vacCellText, vacCellPacked, vacOutfitRow, vacOutfitField, vacOutfitAdd, vacOutfitFill, vacOutfitRemove, vacPresetField, vacPresetAdd, vacPresetRemove, vacTypeAdd, vacTypeField, vacTypeRemove, vacWhoName, vacWhoColor, vacPersonAdd, vacPersonField, vacPersonRemove, vacPeopleHtml, vacLayout, vacSpan, vacColumn, vacEdgeHtml, vacEdgePick, vacHoursHtml, vacSetHours, vacBlockInfo, vacBlockHtml, vacDayHtml, vacStayLanes, vacStaySegmentsHtml, vacTripRouteLinks, vacTripHtml, vacFind, vacFormLinksHtml, vacMinutesOptions, vacBlockFormHtml, vacCruisesHtml, vacCruiseCardHtml, vacCruiseAdd, vacCruiseRemove, vacCruiseField, vacStaysHtml, vacStayTab, vacHomeField, vacStayLinksHtml, vacStayAdd, vacStayRemove, vacStayField, vacFlightCardHtml, vacFlightAdd, vacFlightRemove, vacLen, vacJourneyOpts, vacAllFlights, vacJourneyFlight, vacJourneyParking, vacJourneyRental, vacCutoffText, vacJourneyPlan, vacFindLeg, vacLegEdited, vacJourneyApplyTo, vacJourneyOnSchedule, vacJourneyApply, vacJourneyField, vacStepTimes, vacJourneyHtml, vacSubtabsHtml, vacTravelTab, vacTravelHtml, vacRentalCardHtml, vacRentalBlock, vacRentalSchedHtml, vacRentalSchedule, vacRentalFollow, vacRentalLinksHtml, vacRentalAdd, vacRentalRemove, vacRentalField, vacParkAdd, vacParkRemove, vacParkField, vacAirportDrive, vacStopAdd, vacStopRemove, vacClothesToPacking, vacPlacesHtml, vacPlaceEdit, vacPlaceEditCancel, vacPlaceEditKey, vacPlaceCopies, vacReplaceCopies, vacPlaceSave, vacListChoices, vacLinkify, vacListsHtml, vacSideHtml, vacPlacesDatalist, vacSwapMain, vacHeadHtml, vacPrintHtml, vacGapKey, vacGaps, vacKm, vacEstimate, vacTravelTime, vacBlockTravel, vacBlockTravelHtml, vacDriveFit, vacTravelKeep, vacLengthByHand, vacFollowTravel, vacMoving, vacLinkPrev, vacLinkNext, vacLinkGap, vacShiftBlock, vacChainSettle, vacChainOf, vacChainRoom, vacChainMove, vacBlockLinkHtml, vacLinkSet, vacDriveChips, vacGapMode, vacGapsHtml, vacGapOpen, vacGapSet, vacGapLink, vacConflicts, vacWarnings, vacWarnBtnHtml, vacWarnRowsHtml, vacWarnHtml, vacWarnToggle, vacWarnShowIgnored, vacWarnIgnore, vacWarnGo, vacIcsText, vacIcsFold, vacIcsTime, vacIcsDate, vacIcs, vacCalHtml, vacCalToggle, vacCalOption, vacFileName, vacCalDownload, vacMdText, vacMdLink, vacMarkdown, vacOutHtml, vacMdHtml, vacMdPlain, vacOutView, vacOutToggle, vacOutOption, vacOutCopy, vacOutCopyRich, vacTabOrder, vacTabLabel, vacMoveTab, vacTabDragStart, vacTabSide, vacTabDragOver, vacTabDragLeave, vacTabDrop, vacTabDragEnd, vacTabKey, vacPxOf, vacFit, vacRender, vacMutate, vacSetName, vacSetDest, vacSetDates, vacMoney, vacMoneyText, vacBudgetLines, vacBudgetTotals, vacBudgetSumHtml, vacBudgetHtml, vacBudgetRefresh, vacBudgetSet, vacBudgetPaid, vacExtraAdd, vacExtraRemove, vacExtraField, vacGoTo, vacMealsHtml, vacSetMeal, vacRestoreMeals, vacView, vacTripPick, vacTripDown, vacPlaceBlock, vacGridDown, vacEditField, vacDeleteBlock, vacSavePlace, vacAddPlace, vacPlaceKey, vacRemovePlace, vacPickList, vacItemsOf, vacOpenDayList, vacAddList, vacRenameList, vacDeleteList, vacItemToggle, vacItemRemove, vacItemKey, vacItemEdit, vacInit];
+    var vacFunctions = [vacGetToolId, vacGetWidget, vacEsc, vacNewId, vacUiOf, vacDefaultPlan, vacMigrateStay, vacCruisePlaceOn, vacCruiseStays, vacAllAboard, vacStaysOn, vacDayHome, vacIsHome, vacDur, vacStayPlaces, vacGetData, vacSaveData, vacIso, vacDateOf, vacDates, vacSeedDay, vacEnsureDays, vacPresetOf, vacPresetItems, vacRowTouched, vacEnsureOutfits, vacSortedOutfits, vacHasPlans, vacParseTime, vacTimeValue, vacTimeLabel, vacHourLabel, vacDayLabel, vacDayText, vacDayName, vacTabText, vacSetDayLabel, vacParsePlace, vacPlaceQuery, vacApplyNear, vacPlaceTarget, vacPlaceTargetHtml, vacNamesAgree, vacRenamePlace, vacFixPins, vacPlaceText, vacPlaceName, vacPlaceUrl, vacRouteStop, vacSamePlace, vacCopyPlace, vacRouteStops, vacRouteUrl, vacDirUrl, vacAddDays, vacAirportPlace, vacFlightStatusUrl, vacBlockStops, vacDriveUrl, vacDriveOrigin, vacFlightTimes, vacFlightTimesHtml, vacFlightEnd, vacResolvePlace, vacPlaceInput, vacDayEvents, vacDayEventsHtml, vacPerson, vacWearGroups, vacWearText, vacClothesHtml, vacClothesTableHtml, vacPackedCount, vacPresetsHtml, vacTogglePresets, vacClothesFilter, vacClothesRefresh, vacCellEdit, vacCellText, vacCellPacked, vacOutfitRow, vacOutfitField, vacOutfitAdd, vacOutfitFill, vacOutfitRemove, vacPresetField, vacPresetAdd, vacPresetRemove, vacTypeAdd, vacTypeField, vacTypeRemove, vacWhoName, vacWhoColor, vacPersonAdd, vacPersonField, vacPersonRemove, vacPeopleHtml, vacLayout, vacSpan, vacColumn, vacEdgeHtml, vacEdgePick, vacHoursHtml, vacSetHours, vacBlockInfo, vacBlockHtml, vacDayHtml, vacStayLanes, vacStaySegmentsHtml, vacTripRouteLinks, vacTripHtml, vacFind, vacFormLinksHtml, vacMinutesOptions, vacBlockFormHtml, vacCruisesHtml, vacCruiseCardHtml, vacCruiseAdd, vacCruiseRemove, vacCruiseField, vacStaysHtml, vacStayTab, vacHomeField, vacStayLinksHtml, vacStayAdd, vacStayRemove, vacStayField, vacFlightCardHtml, vacFlightAdd, vacFlightRemove, vacLen, vacJourneyOpts, vacAllFlights, vacJourneyFlight, vacJourneyParking, vacJourneyRental, vacCutoffText, vacJourneyPlan, vacFindLeg, vacLegEdited, vacJourneyApplyTo, vacJourneyOnSchedule, vacJourneyApply, vacJourneyField, vacStepTimes, vacJourneyHtml, vacSubtabsHtml, vacTravelTab, vacTravelHtml, vacRentalCardHtml, vacRoutineBlock, vacRoutinePlaceFor, vacRoutinePlaces, vacMissingDaily, vacDaysBetween, vacShiftTrip, vacMoveToggle, vacMoveHtml, vacMoveSet, vacMoveNudge, vacMoveGo, vacDayMovable, vacMoveDayHtml, vacMoveDay, vacLotInputHtml, vacSetLot, vacParkAirport, vacAIText, vacAIFacts, vacAITarget, vacAIPlace, vacAICleanIdeas, vacAIIdeasPreview, vacAICleanPacking, vacAIPackingPreview, vacAIApply, vacPlaceTypeOf, vacPlaceTypeSelect, vacPlaceGroups, vacPlaceOrder, vacPlaceType, vacPlacesGroup, vacPlacesSort, vacMovePlace, vacPlaceDragStart, vacPlaceSide, vacPlaceDragOver, vacPlaceDragLeave, vacPlaceDrop, vacPlaceDragEnd, vacPlaceKeyMove, vacPlaceTypeFor, vacWarnSays, vacWrapper, vacLegCont, vacLegChanged, vacExamplePlan, vacApplyHashParams, vacRentalDefault, vacRentalDefaults, vacRentalFromHtml, vacRentalBlock, vacRentalSchedHtml, vacRentalSchedule, vacRentalFollow, vacRentalLinksHtml, vacRentalAdd, vacRentalRemove, vacRentalField, vacParkAdd, vacParkRemove, vacParkField, vacAirportDrive, vacStopAdd, vacStopRemove, vacClothesToPacking, vacPlacesHtml, vacPlaceEdit, vacPlaceEditCancel, vacPlaceEditKey, vacPlaceCopies, vacReplaceCopies, vacPlaceSave, vacListChoices, vacLinkify, vacListsHtml, vacSideHtml, vacPlacesDatalist, vacSwapMain, vacHeadHtml, vacPrintHtml, vacGapKey, vacGaps, vacKm, vacEstimate, vacTravelTime, vacBlockTravel, vacBlockTravelHtml, vacDriveFit, vacTravelKeep, vacLengthByHand, vacFollowTravel, vacMoving, vacLinkPrev, vacLinkNext, vacLinkGap, vacShiftBlock, vacChainSettle, vacChainOf, vacChainRoom, vacChainMove, vacBlockLinkHtml, vacLinkSet, vacDriveChips, vacGapMode, vacGapsHtml, vacGapOpen, vacGapSet, vacGapLink, vacConflicts, vacWarnings, vacWarnBtnHtml, vacWarnRowsHtml, vacWarnHtml, vacWarnToggle, vacWarnShowIgnored, vacWarnIgnore, vacWarnGo, vacIcsText, vacIcsFold, vacIcsTime, vacIcsDate, vacIcs, vacCalHtml, vacCalToggle, vacCalOption, vacFileName, vacCalDownload, vacMdText, vacMdLink, vacMarkdown, vacOutHtml, vacMdHtml, vacMdPlain, vacOutView, vacOutToggle, vacOutOption, vacOutCopy, vacOutCopyRich, vacTabOrder, vacTabLabel, vacMoveTab, vacTabDragStart, vacTabSide, vacTabDragOver, vacTabDragLeave, vacTabDrop, vacTabDragEnd, vacTabKey, vacPxOf, vacFit, vacRender, vacMutate, vacSetName, vacSetDest, vacSetDates, vacMoney, vacMoneyText, vacBudgetLines, vacBudgetTotals, vacBudgetSumHtml, vacBudgetHtml, vacBudgetRefresh, vacBudgetSet, vacBudgetPaid, vacExtraAdd, vacExtraRemove, vacExtraField, vacGoTo, vacMealsHtml, vacSetMeal, vacRestoreMeals, vacView, vacTripPick, vacTripDown, vacPlaceBlock, vacGridDown, vacEditField, vacDeleteBlock, vacSavePlace, vacAddPlace, vacPlaceKey, vacRemovePlace, vacPickList, vacItemsOf, vacOpenDayList, vacAddList, vacRenameList, vacDeleteList, vacItemToggle, vacItemRemove, vacItemKey, vacItemEdit, vacInit];
     var allFunctions = pomoFunctions.concat(ucFunctions).concat(pbsFunctions).concat(calendarFunctions).concat(pickerFunctions).concat(diceFunctions).concat(swFunctions).concat(ytFunctions).concat(kbFunctions).concat(breathingFunctions).concat(wcFunctions).concat(bnoiseFunctions).concat(rcpFunctions).concat(agtFunctions).concat(vacFunctions);
 
     var code = '(function() {\n' +
@@ -11784,6 +12636,7 @@ function vacInit() {
         'window.VAC_CLOTHES_TYPES = ' + JSON.stringify(VAC_CLOTHES_TYPES) + ';\n' +
         'window.VAC_OUTFIT_PRESETS = ' + JSON.stringify(VAC_OUTFIT_PRESETS) + ';\n' +
         'window.VAC_PEOPLE_COLORS = ' + JSON.stringify(VAC_PEOPLE_COLORS) + ';\n' +
+        'window.VAC_ROUTINES = ' + JSON.stringify(VAC_ROUTINES) + ';\n' +
         'window.VAC_PANES = ' + JSON.stringify(VAC_PANES) + ';\n' +
         'window.VAC_TRANSFER_MODES = ' + JSON.stringify(VAC_TRANSFER_MODES) + ';\n' +
         'window.VAC_STEP_LENGTHS = ' + JSON.stringify(VAC_STEP_LENGTHS) + ';\n' +
@@ -12518,6 +13371,45 @@ PluginRegistry.registerTool({
     content: '<div class="vac-widget"></div>',
     onInit: 'vacInit',
     printHtml: 'vacPrintHtml',
+    // The ? in its header opens its guide; #tool/vacation-planner?example=1 fills an empty
+    // planner with the guide's made-up trip (vacApplyHashParams).
+    guide: 'learn/tools/vacation-planner.html',
+    hashParams: 'vacApplyHashParams',
+    // ✨ where Chrome's own model can run, on the device: the day looked at, else the trip.
+    // It suggests things to do, which the planner places in the day's free time, and
+    // packing items for the list; a summary and what to check are to copy.
+    ai: {
+        target: 'vacAITarget',
+        apply: 'vacAIApply',
+        actions: ['ask'],
+        custom: [
+            { id: 'ideas', group: 'Trip', label: 'Suggest things to do', system: VAC_AI_SYSTEM,
+                show: (t) => !!t.date,
+                input: 'What do you feel like? \u201Ca slow beach morning, something the kids will like\u201D',
+                applyHow: ['insert'], applyLabels: { insert: 'Add to this day' },
+                schema: VAC_AI_IDEAS_SCHEMA, parse: vacAICleanIdeas, preview: vacAIIdeasPreview,
+                prompt: (text, what, t) => 'Suggest 3 to 5 things to add to ' + t.dayName + (t.destination ? ', on a trip to ' + t.destination : '') +
+                    ', for this: ' + what + '\n\nFor each give a short title, its kind (activity, food or rest), how many minutes it takes (15 to 240), ' +
+                    'the part of the day it suits (morning, afternoon or evening) and a one-sentence note. Fit around what the day already has. ' +
+                    'Describe the kind of thing to do rather than naming a business or attraction, unless the request or the day names it.\n\nThe day:\n' + text },
+            { id: 'packing', group: 'Trip', label: 'Packing list from the trip', system: VAC_AI_SYSTEM,
+                applyHow: ['insert'], applyLabels: (t) => ({ insert: 'Add to ' + (t.packName || 'Packing') }),
+                schema: VAC_AI_PACK_SCHEMA, parse: vacAICleanPacking, preview: vacAIPackingPreview,
+                prompt: (text, what, t) => 'List what to pack for this trip, from what it does each day, how long it is, who is going and the clothes planned. ' +
+                    'Give each item as a few words, such as "Water shoes" or "Sunscreen". Give 8 to 20 items.' +
+                    (t.packing.length ? '\n\nThe packing list already has these, so do not repeat them: ' + t.packing.join(', ') + '.' : '') +
+                    '\n\nThe trip:\n' + (t.tripText || text) },
+            { id: 'summary', group: 'Trip', label: 'Trip summary', system: VAC_AI_SYSTEM, apply: false,
+                prompt: (text, what, t) => 'Write a short, friendly summary of ' + (t.date ? 'this day of the trip' : 'this trip') +
+                    ' to send to the people going: where and when, then a few bullets for the highlights' + (t.date ? '' : ' of each day') +
+                    ', and anything to remember. Quote times as they are given.\n\n' + text },
+            { id: 'check', group: 'Trip', label: 'Check my plan', system: VAC_AI_SYSTEM, apply: false,
+                prompt: (text, what, t) => 'Look over this trip plan and list what wants attention before going, most important first, as a few short bullets. ' +
+                    'Start from the findings below, which the planner worked out; name the days and things concerned and quote figures as given. ' +
+                    'Say what to look at, not what to book.\n\nFindings:\n' + (t.facts.length ? t.facts.map(f => '- ' + f).join('\n') : '- none') +
+                    '\n\nThe trip:\n' + (t.tripText || text) }
+        ]
+    },
     defaultWidth: 900,
     defaultHeight: 620,
     source: 'external'

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vacation Planner — Toolboard</title>
+<meta name="description" content="Plan a trip day by day: time blocks on a grid, getting there and back worked out from take-off, where you stay, what it costs and what clashes. All in your browser.">
+<link rel="stylesheet" href="../assets/learn.css">
+</head>
+<body>
+
+<header class="site-header">
+    <a class="site-mark" href="../index.html"><span class="glyph">▦</span>Toolboard</a>
+    <nav>
+        <a href="../index.html">Guides</a>
+        <a href="../../index.html">Open Toolboard</a>
+    </nav>
+</header>
+
+<div class="wrap">
+
+<section class="hero">
+    <p class="eyebrow">Productivity Tools</p>
+    <h1>Vacation Planner</h1>
+    <p class="tagline">The whole trip, an hour at a time.</p>
+    <p class="lede">
+        Give it the dates and each day becomes a grid of time blocks: meals, outings, flights,
+        drives, rest. It works out getting there and back from the flight's take-off, keeps
+        linked blocks in step as you move them, totals what it costs and tells you what doesn't
+        fit, before you find out at the airport.
+    </p>
+
+    <div class="actions">
+        <a class="btn primary" href="../../index.html#tool/vacation-planner?example=1">
+            Try it with a made-up trip
+            <small>six days by the sea · nothing to install</small>
+        </a>
+        <a class="btn" href="../../index.html">Open Toolboard</a>
+    </div>
+    <p class="note">
+        That link opens Toolboard, adds a Vacation Planner and fills it with an invented week at
+        Seabright Bay: three people, two places to stay, a flight each way with parking and a
+        rental car, and something planned every day, from getting ready to ending the day. A planner you already use is left alone.
+        Everything stays in your browser: no account, no upload.
+    </p>
+</section>
+
+<p class="note">
+    <strong>How to use this guide.</strong> You don't need to read it all. New here? Follow
+    <a href="#setup">Plan a trip in ten minutes</a>, then come back to a section when you have a
+    question. Each section opens with a one-sentence summary. What the planner leaves out is in
+    <a href="#limits">Where it stops</a>.
+</p>
+
+<figure>
+    <img src="../assets/vacation-planner.png" alt="The Vacation Planner's Trip view: six days side by side, each a column of time blocks, with bars for the two places to stay across the top" width="1280">
+    <figcaption>
+        The made-up trip in the Trip view: every day side by side, where you stay across the top.
+    </figcaption>
+</figure>
+
+<h2>What it does for you</h2>
+<div class="grid">
+    <div class="card">
+        <div class="card-head">Every day on a grid</div>
+        <div class="card-body">
+            Blocks of time you add, move and stretch by dragging. Each day comes with getting
+            ready, breakfast, lunch, dinner and ending the day, already where they happen.
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-head">Getting there and back</div>
+        <div class="card-body">
+            The drive, the parking shuttle, the airport, the flight, the rental car and the check-in,
+            each worked back from take-off and on from landing, and put on the schedule.
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-head">Blocks that keep in step</div>
+        <div class="card-body">
+            Link a block to the one before it, and it moves when that one moves, gets longer or
+            shorter, or the travel time between them changes.
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-head">How long between places</div>
+        <div class="card-body">
+            A chip in each gap says how long it takes to get from one place to the next, and warns
+            when the time between them is too short.
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-head">What it costs</div>
+        <div class="card-body">
+            Every cost you type anywhere in the plan, in one table: paid, still to pay, per person
+            and against a budget.
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-head">What clashes</div>
+        <div class="card-body">
+            Two things at once, a night with nowhere to sleep, a drive with no car, too little time
+            for the airport. Counted in the header, each with a way to it.
+        </div>
+    </div>
+</div>
+
+<h2 id="setup">Plan a trip in ten minutes</h2>
+<p class="lede summary">
+    Start with the fixed points (dates, where you sleep, the flights) and let the planner fill in
+    the travel between them. The days can come later.
+</p>
+
+<ol class="steps">
+    <li>
+        <strong>Name the trip and pick the dates</strong>
+        At the top: a name, the destination and the first and last day. A tab appears for each day.
+        <span class="eg">The destination helps Maps find places you give only by name: "Point
+            Lighthouse" is looked for there, not near wherever your phone is.</span>
+    </li>
+    <li>
+        <strong>Say where you stay</strong>
+        In <em>Stay › Stays</em>, add each place with its check-in and check-out days and times,
+        and in <em>Stay › Home</em>, where you set off from.
+        <span class="eg">Paste a Google Maps link and the place's name and pin are read from it.</span>
+    </li>
+    <li>
+        <strong>Add the flights</strong>
+        In <em>Travel › Flights</em>: number, airports, departure and landing times, seat and
+        confirmation.
+        <span class="eg">A flight landing the next day says so; its day shows it as landing.</span>
+    </li>
+    <li>
+        <strong>Add parking and a car rental, if you have them</strong>
+        In <em>Travel › Parking</em> and <em>Travel › Car rental</em>, or with <em>Park at the
+        airport</em> in Getting there. A rental's pick-up and
+        return times are filled in from the flights.
+    </li>
+    <li>
+        <strong>Plan getting there</strong>
+        In <em>Travel › Getting there</em>, pick how long the drive, the shuttle and the transfer
+        take, then press <em>Put it on the schedule</em>. Do the same for getting back.
+    </li>
+    <li>
+        <strong>Fill in the days</strong>
+        Each day already has its meals, getting ready and ending the day. Open a day and click a
+        time to add a block, or drag down to say how long. Give it a place, and a cost if it has
+        one.
+    </li>
+    <li>
+        <strong>Dates changed?</strong>
+        <em>📆 Move trip</em> moves everything to new dates at once, and <em>⇄ Move day</em>
+        swaps two days.
+    </li>
+    <li>
+        <strong>Check the header</strong>
+        A ⚠️ with a number means something clashes. Click it to see what, and go to each one.
+    </li>
+</ol>
+
+<h2 id="days">Days and blocks</h2>
+<p class="lede summary">
+    Each day is a grid of blocks you can click, drag and stretch, each with a kind, a place and
+    notes.
+</p>
+
+<figure>
+    <img src="../assets/vacation-day.png" alt="One day of the made-up trip: getting ready and breakfast at home, then the linked steps of getting there (the drive, the shuttle, the airport, the flight, the rental car, the drive to the hotel), lunch, a walk, dinner, and ending the day at the hotel" width="1280">
+    <figcaption>
+        The first day: getting ready at home, getting there as linked blocks (🔗), then the
+        afternoon, ending the day at the hotel. The chips on the right say how long each way takes.
+    </figcaption>
+</figure>
+
+<ul class="plain">
+    <li><strong>Add:</strong> click a time on the day, or drag down to say how long. The side panel
+        opens on the new block.</li>
+    <li><strong>Move and stretch:</strong> drag a block to move it; drag its bottom edge to change
+        when it ends. Times snap to 15 minutes.</li>
+    <li><strong>Kinds:</strong> food 🍽️, activity 🎟️, flight ✈️, drive 🚗, other travel 🚆 and rest
+        🛏️. A flight carries its number, airports and seat; a drive its start, stops and end, with
+        a mark where each break falls.</li>
+    <li><strong>Places:</strong> type an address, paste a Google Maps link or pick a saved place.
+        It opens in Google Maps, and <em>Route for the day</em> gives directions through the day's
+        places in order, from where you woke to where you sleep.</li>
+    <li><strong>Meals</strong> are blocks like any other: move, rename or delete them. Their times
+        for new days are set in the <em>Meals</em> tab, and <em>Restore meals</em> brings back any a
+        day is missing.</li>
+    <li><strong>Getting ready 🚿 and ending the day 🌙</strong> come with every day too, 7:15 to
+        8:00 AM and 9:30 to 10:00 PM to begin with, and their place is filled in for you (see
+        <a href="#routine">below</a>).</li>
+    <li><strong>A day's label</strong>, beside its date, shows on its tab and in the Trip view:
+        "Beach day", "Island day".</li>
+    <li><strong>The day's header</strong> lists what happens that day that isn't a block: checking in
+        and out, parking dropped off or picked up, the rental car, online check-in opening.</li>
+    <li><strong>To do</strong> opens a checklist of that day's own.</li>
+</ul>
+
+<h3 id="routine">Getting ready and ending the day</h3>
+<p>
+    <em>Getting ready</em> is where you woke up; <em>ending the day</em> is where you'll sleep.
+    So the day's travel-time chips cover the way out in the morning and the way back at night, the
+    same as between any two places.
+</p>
+<ul class="plain">
+    <li><strong>Getting ready</strong> is at the stay you woke up in. On the first day, before
+        any stay, it's at Home. On the day you change stays, it's at the one you leave.</li>
+    <li><strong>Ending the day</strong> is at the stay you sleep in that night. On the last day,
+        once you're back, it's at Home. On the day you change stays, it's at the new one.</li>
+    <li><strong>A cruise ship</strong> counts as a stay: on board, both are on the ship.</li>
+    <li><strong>They follow your plans:</strong> add, move or change a stay, or set Home, and
+        their places change with it.</li>
+    <li><strong>Set a place by hand</strong> (a night at a friend's, say) and that block keeps it.
+        The other days still follow your stays.</li>
+    <li><strong>Their times and names</strong> are set in the <em>Meals</em> tab, the first and
+        last rows. A change moves every day where they're still at the old time. Delete one from a
+        day and <em>Restore meals</em> brings it back.</li>
+    <li><strong>No reminders:</strong> the calendar file gives them none, as for meals.</li>
+</ul>
+
+<h3 id="trip">The Trip view</h3>
+<p>
+    <em>Trip</em> shows every day side by side, with each stay as a bar across its days. Blocks
+    can be moved and stretched here too, and dragged to another day. Clicking one opens its day
+    with it chosen. <em>Route for the trip</em> gives the whole trip as Google Maps directions,
+    in parts when it has more stops than Maps takes at once.
+</p>
+
+<h3 id="hours">The hours shown</h3>
+<p>
+    The two pickers with the 🕘 choose the first and last hour drawn, for the days and the Trip
+    view alike. <em>Auto</em> fits whatever is planned. Choose fewer hours and each one gets
+    taller. The last hour can go past midnight, up to 4 AM, for a night flight: below a dashed line
+    named for the next day are that day's first hours. A block outside the hours shown isn't drawn;
+    a marker on the top or bottom edge names it, and clicking the marker opens it.
+</p>
+<p>
+    A short block with free time under it lets its text run on into that time, so a 15-minute
+    coffee still shows its time and place. One right against the next block keeps to one line.
+</p>
+
+<h2 id="move">Changing the dates</h2>
+<p class="lede summary">
+    Move the whole trip to other dates, or swap two days, without dragging a single block.
+</p>
+<ul class="plain">
+    <li><strong>📆 Move trip</strong>, beside the dates, picks a new first day: type it, or press
+        −1 week, −1 day, +1 day or +1 week. It shows the old and new dates before you press
+        <em>Move</em>.</li>
+    <li><strong>Everything moves with it:</strong> each day's blocks, label, to-do list and clothes;
+        the stays, flights, parking, car rental and cruise; getting there and back; the Budget's
+        costs and any clash you ignored. Times of day and links stay as they are. One undo puts it
+        back.</li>
+    <li><strong>Only want more or fewer days?</strong> Change the first or last date instead. Days
+        added start fresh, and leaving out a day with plans on it asks first.</li>
+    <li><strong>⇄ Move day</strong>, in a day's header, lists the trip's other days twice:
+        <ul class="plain">
+            <li><em>Swap with</em>: the two days trade their blocks, labels and to-do lists.</li>
+            <li><em>Move to</em>: the other day gets this day's blocks, label and list, replacing
+                its meals if they were untouched. This day starts again with just its meals.</li>
+        </ul>
+    </li>
+    <li><strong>What stays on its day</strong> when you swap or move a day: getting ready and
+        ending the day (they belong to where you sleep), flights, the rental car's pick-up and
+        return, and the steps of getting there and back. Bookings have dates of their own; change
+        those in the Travel and Stay tabs.</li>
+</ul>
+
+<h2 id="linked">Linked blocks</h2>
+<p class="lede summary">
+    A linked block starts right after the one before it, plus the travel time between their places,
+    and the two move together.
+</p>
+<ul class="plain">
+    <li><strong>Linking:</strong> in a gap's travel-time box, <em>Keep … right after the trip</em> is
+        ticked to begin with, so setting a time links the two. A block's panel also offers to link it
+        to the one before or after it, and a drive to the blocks around it.</li>
+    <li><strong>Moving:</strong> drag any block in a chain and the whole chain moves with it, on its
+        day or to another.</li>
+    <li><strong>Getting longer or shorter:</strong> stretch a block and everything linked after it
+        moves later or earlier. Change a travel time and the block after it follows.</li>
+    <li><strong>Getting there and back</strong> are linked step by step and to the flight. Moving a
+        step moves the steps on its side of the flight; moving the flight moves the journey.</li>
+    <li><strong>Unlink</strong> in the block's panel. A flight is never pushed by what comes before it,
+        and a chain that would run past midnight stops there and is flagged as a clash.</li>
+</ul>
+<p>Linked blocks show 🔗 in their title and have a dashed top edge.</p>
+
+<h2 id="times">Travel time between places</h2>
+<p class="lede summary">
+    Set how long it takes between two places once, and every day with that pair uses it.
+</p>
+<ul class="plain">
+    <li><strong>The chip in each gap</strong> between two blocks at different places asks how long
+        and how: walk, drive, transit or taxi. It has a Google Maps link in that mode to find out.</li>
+    <li><strong>A block inside a longer one</strong>, like lunch and dinner during a day at a park,
+        is at that place: the chips go to the park and from it when it ends, not to the lunch, and a
+        drive after it starts from the park. A meal in there with no place of its own isn't flagged.</li>
+    <li><strong>Estimated</strong> with ≈ when both places have a pin (from a pasted Maps link) and
+        nothing is set: a straight line, made longer for the way roads go. Nothing is looked up
+        online.</li>
+    <li><strong>Too long for the gap</strong>, the chip turns amber and says by how much, and it counts
+        as a clash.</li>
+    <li><strong>Drives and transfers</strong> take their length from it: a drive block's chip says how
+        long the way is, and <em>Fit to it</em> sets the block to that length.</li>
+</ul>
+
+<h2 id="travel">Getting there and back</h2>
+<p class="lede summary">
+    Pick the lengths of each step and the planner works out the times, from home to the hotel and
+    back.
+</p>
+
+<figure>
+    <img src="../assets/vacation-travel.png" alt="Travel › Getting there for the made-up trip: online check-in, the drive to the parking lot, the shuttle, the time at the airport, the flight, bags, the rental car and the drive to the hotel, each with its day and times" width="1280">
+    <figcaption>
+        Getting there, step by step, each step's times worked back from take-off and on from landing.
+    </figcaption>
+</figure>
+
+<ul class="plain">
+    <li><strong>Going:</strong> online check-in, then back from take-off: at the airport two hours
+        before (<em>be there … before</em>, in a flight's panel), the parking shuttle before that, the drive from home
+        before that. Then on from landing: bags and out, a taxi, shuttle, train, drive or the rental
+        car to that night's stay, and check-in.</li>
+    <li><strong>Coming back</strong> runs the other way: check out, the transfer or the rental car's
+        return, the airport, the flight, the shuttle to the lot and the drive home.</li>
+    <li><strong>No flight?</strong> It is a drive from home to the first stay, leaving when you say.</li>
+    <li><strong>Put it on the schedule</strong> makes each step a block on its day. Press it again after
+        a change and it updates the blocks it made, but leaves alone any you have changed by
+        hand.</li>
+    <li><strong>Landing late</strong>, the steps after it go on past midnight. A drive from 11:50 PM to
+        12:35 AM is two blocks, the second "(continued)" the next morning, and its travel time counts
+        both. If the trip has no next day, it stops at midnight and says so.</li>
+    <li><strong>Flights</strong> have online check-in, bag drop and gate closing times. Getting to the
+        airport after bag drop closes is a clash.</li>
+    <li><strong>Parking at the airport?</strong> With a flight and no parking, the drive step has
+        🅿️ <em>Park at the airport</em>: it adds parking from the day you fly out to the day you land
+        back, and the drive then goes to the lot with a shuttle on to the terminal. Until the lot
+        has a place, the drop-off and pick-up steps ask <em>Where is the lot?</em> right there. So
+        does the ⏱ chip on the day's drive. Once it's set, the drive gets its travel time and
+        directions.</li>
+    <li><strong>Parking</strong> and <strong>the car rental</strong> show on the days they start and end,
+        and a rental's card can put its pick-up and return on the schedule.</li>
+    <li><strong>A rental's times come from the flights:</strong> picked up when you're out of the
+        airport after the first flight lands (30 minutes after landing to begin with), and returned in time
+        for the last one: take-off, less two hours at the airport, the shuttle and 15 minutes to
+        return it. The card says which flight each time comes from, and they move when the flight
+        does. Type a time of your own and it's kept; empty it to go back to the flight's.</li>
+</ul>
+
+<h2 id="stay">Where you stay, and cruises</h2>
+<p class="lede summary">
+    Stays say where each day starts and ends, so routes and directions start from the right place.
+</p>
+<ul class="plain">
+    <li><strong>Stays</strong> have check-in and check-out days and times, a booking number, a phone and
+        notes. A changeover day goes from one to the other.</li>
+    <li><strong>Home</strong> is where getting there starts and getting back ends.</li>
+    <li><strong>A cruise</strong> has its own tab: the ship is where you sleep, each day at sea or in
+        a port with its all-aboard time, and the ship is a bar across its days in the Trip view.</li>
+</ul>
+
+<h2 id="tabs">People, clothes, places, lists and meals</h2>
+<p class="lede summary">
+    The tabs before the days hold what belongs to the whole trip.
+</p>
+<ul class="plain">
+    <li><strong>People:</strong> who is going, each with a colour. The Budget splits the total between
+        them.</li>
+    <li><strong>Clothes:</strong> a table of outfits by day and person, each item ticked off when packed.
+        Every day starts with a Day and an Evening outfit, which you can change. <em>Add to
+        packing</em> counts them into the Packing list.</li>
+    <li><strong>Places:</strong> places you use often, offered wherever you type a place. Changing one
+        offers to change it everywhere it is used.
+        <ul>
+            <li><strong>A type for each:</strong> Stay, Food &amp; drink, Sights, Activities, Outdoors &amp;
+                beaches, Shopping, Transport or Other. Pick it when you add the place, or change it on its
+                row. One saved from a block gets a type from the block's kind.</li>
+            <li><strong>Group by type</strong> puts the places under a heading for each type. The trip
+                remembers it.</li>
+            <li><strong>Any order:</strong> drag a place by its ⋮⋮ handle, or focus the handle and press
+                Alt+↑ or Alt+↓. Grouped, dragging a place into another type changes its type.
+                <em>Sort A–Z</em> puts them in order of name, once.</li>
+            <li><strong>On the schedule,</strong> a block at a saved place shows its type's icon:
+                🏛️ for the museum, 🌳 for the beach. Meals, getting ready, ending the day and travel keep
+                their own icons, and Stay and Other change nothing.</li>
+        </ul></li>
+    <li><strong>Lists:</strong> Packing, To book and Before we leave to begin with, plus each day's
+        own.</li>
+    <li><strong>Meals:</strong> when getting ready, breakfast, lunch, dinner and ending the day
+        are on each new day, and what they're called.</li>
+    <li><strong>The tabs</strong> can be dragged into an order of your own.</li>
+</ul>
+
+<h2 id="budget">The budget</h2>
+<p class="lede summary">
+    Type a cost wherever it belongs (a stay, a flight, a meal) and the Budget tab adds it up.
+</p>
+
+<figure>
+    <img src="../assets/vacation-budget.png" alt="The Budget tab for the made-up trip: the total, paid, to pay, per person and what is left of a 4,200 budget, then a table of every cost by day" width="1280">
+    <figcaption>
+        Every cost in the plan, by day, with what is paid ticked.
+    </figcaption>
+</figure>
+
+<ul class="plain">
+    <li><strong>Every cost</strong> typed on a stay, parking, the rental, a cruise or a block, plus
+        costs added in the tab itself, such as groceries.</li>
+    <li><strong>Paid</strong> is ticked in the table and kept with the cost.</li>
+    <li><strong>Totals:</strong> the whole trip, paid, to pay, per person, and what is left of the
+        budget (in red when over), and a total for each category.</li>
+    <li><strong>Costs are typed as text:</strong> <code>$1,240</code>, <code>€85.50</code> and
+        <code>1.240,50</code> are all read. A cost with no number, like "included", is listed but not
+        counted.</li>
+</ul>
+
+<h2 id="clashes">What clashes or is missing</h2>
+<p class="lede summary">
+    The ⚠️ in the header counts what doesn't fit and what's still to decide; each says why and
+    goes to where it is.
+</p>
+<ul class="plain">
+    <li>Two blocks at the same time. A meal on a flight or at the airport doesn't count.</li>
+    <li>Not at the airport in time, or after bag drop closes.</li>
+    <li>Too little time to get from one place to the next.</li>
+    <li>At a hotel before check-in, or after check-out.</li>
+    <li>A night with nowhere to sleep, or with two places.</li>
+    <li>A drive with no car: yours is parked at the airport and no rental covers it.</li>
+    <li>Parking or a rental car that doesn't line up with the flights.</li>
+    <li>On a cruise: ashore past all aboard, or something ashore on a day at sea.</li>
+    <li>A linked chain running past midnight.</li>
+    <li>📍 <strong>Meals with no place:</strong> one row a day naming its breakfast, lunch or
+        dinner with nowhere set. <em>Go to</em> chooses the first, so you can give it a place:
+        Home, your stay or wherever you're eating. These aren't clashes, so the meals don't get the
+        amber edge. Ignore a day you'll decide on the spot; it comes back if another of its meals
+        loses its place.</li>
+</ul>
+<p>
+    <strong>Ignore</strong> a clash you mean, like two of you doing different things at once.
+    <em>Show ignored</em> brings them back. Blocks in a clash have an amber edge and a ⚠️ that
+    says why.
+</p>
+
+<h2 id="share">Sharing the plan</h2>
+<p class="lede summary">
+    Send it as a list, print it, or put it in a calendar.
+</p>
+<ul class="plain">
+    <li><strong>Bullet list:</strong> the trip written out, a heading a day with each block's icon,
+        time and place as a Maps link, and the lists. Previewed or as Markdown, for the whole trip or
+        one day. <em>Copy formatted</em> pastes neatly into a chat or an email; <em>Copy
+        Markdown</em> copies the source. Booking numbers are left out unless you ask for them.</li>
+    <li><strong>Export as PDF</strong>, in the tool's settings, prints the bullet list.</li>
+    <li><strong>Calendar:</strong> a <code>.ics</code> file of every block, stay, flight and booking,
+        with reminders before flights. Importing it again updates the same events.</li>
+</ul>
+
+<h2 id="ai">BoardAI</h2>
+<p class="lede summary">
+    Where Chrome's own model can run, ✨ helps with the day you're looking at, or the whole trip,
+    on your device, with nothing sent anywhere.
+</p>
+<ul class="plain">
+    <li><strong>Turn it on</strong> in Plugin Settings ▸ On-device AI. Until then there is no ✨ in
+        the planner's header.</li>
+    <li><strong>Suggest things to do,</strong> on a day: say what you feel like ("a slow beach
+        morning, something the kids will like"), and it suggests a few things, each with how long
+        it takes and the part of the day it suits. <strong>The planner picks the times:</strong>
+        the first free stretch in that part of the day, a quarter of an hour clear of what's there.
+        Anything with no room is said and left out. <em>Add to this day</em> puts them on.</li>
+    <li><strong>Packing list from the trip</strong> reads the days, who's going and the clothes, and
+        adds what the Packing list hasn't got, unticked.</li>
+    <li><strong>Trip summary</strong> writes the trip, or the day, up for the people going.</li>
+    <li><strong>Check my plan</strong> starts from what the planner found itself: clashes, days with
+        nothing planned, nights with no place to stay, what's not booked, and the budget.</li>
+    <li><strong>No places are made up.</strong> A small model doesn't know what's open near you, so
+        it describes the kind of thing to do and leaves the place for you to set. Booking numbers
+        aren't given to it.</li>
+    <li><strong>Undo</strong> takes back anything it added. Nothing changes until you add it.</li>
+</ul>
+
+<h2 id="privacy">Keeping it to yourself</h2>
+<p class="lede summary">
+    The plan is stored in your browser, and what you pass on leaves your home address out.
+</p>
+<ul class="plain">
+    <li><strong>Nothing is uploaded.</strong> No account, no server. Places and directions go to Google
+        Maps only when you click a link.</li>
+    <li><strong>The bullet list, the PDF and the calendar</strong> say "Home" and never give its
+        address, and they leave out the budget.</li>
+    <li><strong>A link with data, or a JSON export,</strong> carries the whole plan, home address and
+        costs included. Send it only to people you'd give them to.</li>
+</ul>
+
+<h2 id="limits">Where it stops</h2>
+<p class="lede summary">
+    These are the things the planner doesn't do.
+</p>
+<ul class="plain">
+    <li><strong>Time zones:</strong> every time is local where it happens, and a flight's landing time
+        is typed as on the ticket. Nothing is converted.</li>
+    <li><strong>Maps:</strong> no map is drawn, and travel times aren't looked up. They are set by you
+        or estimated from a straight line.</li>
+    <li><strong>Flights:</strong> no live status, delays or gates. A flight's number opens a search for
+        them.</li>
+    <li><strong>Bookings:</strong> nothing is booked or checked. The confirmation numbers are what you
+        type.</li>
+    <li><strong>Several people at once:</strong> one schedule for everyone. Split up for an afternoon
+        and it is a clash to ignore.</li>
+    <li><strong>Length:</strong> up to 60 days.</li>
+</ul>
+
+<footer>
+    <p>
+        <a href="../index.html">All guides</a> · <a href="../../index.html">Toolboard</a>
+    </p>
+    <p>
+        Toolboard runs entirely in your browser. Your plan is stored on your own device and is
+        never uploaded.
+    </p>
+</footer>
+
+</div>
+</body>
+</html>

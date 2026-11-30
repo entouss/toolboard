@@ -35,6 +35,8 @@ PluginRegistry.registerTool({ id: 'curriculum-explorer', hashParams: 'currApplyH
 
 Finance Planning takes `?example=1` (`fpApplyHashParams`): an empty planner is filled with the made-up example its guide shows — the “Fill in a made-up example” button's plan, with retirement, Social Security, pay into accounts with a match, a job change, a Roth, an IRA, an HSA, a 529 and goals added; one already in use is left alone.
 
+The Vacation Planner takes `?example=1` too (`vacApplyHashParams`): an empty planner is filled with the made-up week its guide shows (`vacExamplePlan`) — two stays, three people, a flight each way with parking and a rental car, getting there and back on the schedule, travel times, a linked ferry and hike, costs and a budget, and no clashes; one already in use is left alone.
+
 `applyToolHashParams` calls `window[hashParams](instanceId, params)` once the tool exists — for a tool the link created, after `onReady`; for one already on the board, right after it is maximized. So the same link works whether or not the visitor has the tool already.
 
 Anything the parameters name has to be reachable from the browser: `http`/`https`, and a host that allows cross-origin reads. Where a host does not, the Curriculum Explorer retries through the board's CORS proxy (`functions/ics-proxy`), which answers only the published origins — so the fallback works on `toolboard.me` and refuses elsewhere, and the tool says which route the document came by.
