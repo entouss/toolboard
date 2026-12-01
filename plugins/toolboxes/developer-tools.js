@@ -3275,21 +3275,252 @@ function fmtParseCSVLine(line) {
     return result;
 }
 function fmtMinifyCSV(input) { return input.trim().split(/\r?\n/).map(line => fmtParseCSVLine(line).map(cell => { cell = cell.trim(); return (cell.includes(',') || cell.includes('"') || cell.includes('\n')) ? '"' + cell.replace(/"/g, '""') + '"' : cell; }).join(',')).join('\n'); }
-function fmtPrettifySQL(input) {
-    const majorKeywords = ['SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'ORDER BY', 'GROUP BY', 'HAVING', 'LIMIT', 'OFFSET', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'OUTER JOIN', 'FULL JOIN', 'CROSS JOIN', 'ON', 'SET', 'VALUES', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'CREATE TABLE', 'ALTER TABLE', 'DROP TABLE', 'CREATE INDEX', 'UNION', 'UNION ALL', 'EXCEPT', 'INTERSECT', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'AS'];
-    let sql = input.replace(/\s+/g, ' ').trim();
-    for (const keyword of majorKeywords.sort((a, b) => b.length - a.length)) sql = sql.replace(new RegExp(`\\b(${keyword})\\b`, 'gi'), '\n$1');
-    let result = '', indent = 0;
-    for (let line of sql.split('\n')) {
-        line = line.trim();
-        if (!line) continue;
-        if (line.startsWith(')')) indent = Math.max(0, indent - 1);
-        result += '  '.repeat(indent) + line.replace(/\b(SELECT|FROM|WHERE|AND|OR|ORDER BY|GROUP BY|HAVING|JOIN|LEFT|RIGHT|INNER|OUTER|FULL|CROSS|ON|SET|VALUES|INSERT|INTO|UPDATE|DELETE|CREATE|ALTER|DROP|TABLE|INDEX|UNION|ALL|EXCEPT|INTERSECT|CASE|WHEN|THEN|ELSE|END|AS|LIMIT|OFFSET|NULL|NOT|IN|IS|LIKE|BETWEEN)\b/gi, m => m.toUpperCase()) + '\n';
-        if (line.endsWith('(')) indent++;
+// ---- SQL: read as tokens, so quotes, names in backticks and comments are never touched ----
+
+/** Words SQL gives a meaning to: written in capitals. Function names are left as typed. */
+var FMT_SQL_KEYWORDS = new Set(('SELECT FROM WHERE AND OR NOT NULL IS IN AS ON JOIN LEFT RIGHT FULL INNER OUTER CROSS NATURAL USING ' +
+    'GROUP BY ORDER HAVING LIMIT OFFSET UNION ALL DISTINCT INTERSECT EXCEPT CASE WHEN THEN ELSE END WITH RECURSIVE INSERT INTO ' +
+    'VALUES UPDATE SET DELETE CREATE TABLE VIEW INDEX DROP ALTER ADD PRIMARY KEY FOREIGN REFERENCES DEFAULT BETWEEN LIKE ILIKE ' +
+    'EXISTS ASC DESC TRUE FALSE QUALIFY WINDOW OVER PARTITION ROWS RANGE FETCH FIRST NEXT ONLY ANY SOME UNIQUE CONSTRAINT ' +
+    'REPLACE MERGE MATCHED RETURNING TEMPORARY TEMP OR LATERAL UNNEST INTERVAL').split(' '));
+/** Keywords a bracket after is not a function's: `IN (`, `AS (`, `OVER (`. */
+var FMT_SQL_SPACE_PAREN = new Set('IN AS ON AND OR NOT EXISTS USING VALUES FROM JOIN OVER ANY ALL SOME WHEN THEN ELSE SELECT WHERE BY WITH INTO TABLE IS UNNEST LATERAL BETWEEN DISTINCT'.split(' '));
+
+/** SQL as tokens: { t: kind, v: text }, the spaces between left out (a line comment keeps its own line). */
+function fmtSqlTokens(input) {
+    var re = /(\s+)|(--[^\n]*)|(\/\*[\s\S]*?(?:\*\/|$))|('(?:[^']|'')*'?)|("(?:[^"]|"")*"?)|(`[^`]*`?)|(\{\{[\s\S]*?\}\}|\$\{[^}]*\})|(\.\.\.|…)|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\.\d+)|([A-Za-z_À-￿#@$][\w#@$À-￿]*)|(<=|>=|<>|!=|\|\||::|->>|->|=>|:=)|([\s\S])/g;
+    var out = [], m;
+    while ((m = re.exec(input))) {
+        if (m[1]) continue;
+        var kind = m[2] ? 'lc' : m[3] ? 'bc' : m[4] || m[5] ? 'str' : m[6] ? 'qid' : m[7] ? 'tpl' : m[8] ? 'dots' : m[9] ? 'num' : m[10] ? 'word' : m[11] ? 'op' : 'p';
+        var v = m[0];
+        if (kind === 'p' && /[=<>!+\-*\/%|&^~]/.test(v)) kind = 'op';
+        out.push({ t: kind, v: kind === 'lc' ? v.replace(/\s+$/, '') : v });
     }
-    return result.trim();
+    return out;
 }
-function fmtMinifySQL(input) { return input.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*([(),])\s*/g, '$1').replace(/\s*([=<>!]+)\s*/g, ' $1 ').trim(); }
+
+/** The tokens with each bracket as a group: { t: 'group', open, close, items }. */
+function fmtSqlTree(tokens) {
+    var root = { items: [] }, stack = [root];
+    tokens.forEach(function(tok) {
+        var top = stack[stack.length - 1];
+        if (tok.v === '(' || tok.v === '[') { var g = { t: 'group', open: tok.v, close: tok.v === '(' ? ')' : ']', items: [] }; top.items.push(g); stack.push(g); }
+        else if ((tok.v === ')' || tok.v === ']') && stack.length > 1 && top.close === tok.v) stack.pop();
+        else top.items.push(tok);
+    });
+    return root.items;
+}
+
+function fmtSqlUpper(tok) { return tok && tok.t === 'word' ? tok.v.toUpperCase() : ''; }
+function fmtSqlIsKeyword(tok) { return !!tok && tok.t === 'word' && FMT_SQL_KEYWORDS.has(tok.v.toUpperCase()); }
+
+/** A token as written out: a keyword in capitals, unless it is a name (after a dot, or before one). */
+function fmtSqlText(tok, prev, next) {
+    if (tok.t === 'word' && FMT_SQL_KEYWORDS.has(tok.v.toUpperCase()) && !(prev && prev.v === '.') && !(next && next.v === '.')) return tok.v.toUpperCase();
+    return tok.v;
+}
+
+/** Whether a space goes between two tokens (or a token and a bracket, written as its open or close). */
+function fmtSqlSpace(prev, tok, unaryBefore) {
+    if (!prev) return false;
+    var v = tok.v, pv = prev.v;
+    if (v === ',' || v === ';' || v === ')' || v === ']' || v === '.' || v === '::') return false;
+    if (pv === '(' || pv === '[' || pv === '.' || pv === '::') return false;
+    if (unaryBefore) return false;
+    if (v === '(') {
+        if (prev.t === 'qid' || prev.t === 'tpl') return false;
+        if (prev.t === 'word') return FMT_SQL_SPACE_PAREN.has(pv.toUpperCase()) ? true : false;
+        return true;
+    }
+    if (v === '[') return !(prev.t === 'word' || prev.t === 'qid' || pv === ')' || pv === ']');
+    return true;
+}
+
+/** Whether a + or - is a sign, not a sum: after nothing, a bracket, a comma, an operator or a keyword. */
+function fmtSqlUnary(before) {
+    return !before || before.v === '(' || before.v === ',' || before.t === 'op' || fmtSqlIsKeyword(before);
+}
+
+/** A run of tokens and groups on one line, as it would be written: null if a line comment is in it. */
+function fmtSqlFlat(items) {
+    var s = '', prev = null, before = null;
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it.t === 'lc') return null;
+        if (it.t === 'group') {
+            var inner = fmtSqlFlat(it.items);
+            if (inner === null) return null;
+            var o = { t: 'p', v: it.open };
+            s += (fmtSqlSpace(prev, o, false) ? ' ' : '') + it.open + inner + it.close;
+            before = prev = { t: 'p', v: it.close };
+            continue;
+        }
+        var unary = prev && (prev.v === '-' || prev.v === '+') && fmtSqlUnary(before);
+        s += (fmtSqlSpace(prev, it, unary) ? ' ' : '') + fmtSqlText(it, prev, items[i + 1]);
+        before = prev; prev = it;
+    }
+    return s;
+}
+
+/** The first word in a group, skipping comments: SELECT or WITH makes it a query of its own. */
+function fmtSqlGroupIsQuery(g) {
+    for (var i = 0; i < g.items.length; i++) {
+        var it = g.items[i];
+        if (it.t === 'lc' || it.t === 'bc') continue;
+        var u = fmtSqlUpper(it);
+        return u === 'SELECT' || u === 'WITH';
+    }
+    return false;
+}
+
+/** Longest a line is let run before a bracket's contents go one to a line. */
+var FMT_SQL_WIDTH = 80;
+/** One indent. */
+var FMT_SQL_INDENT = '  ';
+
+/** Writes lines: each at an indent, a space between tokens where one belongs. */
+function FmtSqlWriter() { this.lines = []; this.cur = ''; this.level = 0; this.prev = null; this.before = null; this.breakNext = false; }
+FmtSqlWriter.prototype.nl = function(level) {
+    if (this.cur.trim()) this.lines.push(this.cur.replace(/\s+$/, ''));
+    this.cur = ''; this.level = level; this.prev = null; this.breakNext = false;
+};
+FmtSqlWriter.prototype.put = function(tok, text) {
+    if (this.breakNext) this.nl(this.level);
+    var unary = this.prev && (this.prev.v === '-' || this.prev.v === '+') && fmtSqlUnary(this.before);
+    if (!this.cur) this.cur = FMT_SQL_INDENT.repeat(this.level);
+    else if (fmtSqlSpace(this.prev, tok, unary)) this.cur += ' ';
+    this.cur += text;
+    this.before = this.prev; this.prev = tok;
+    if (tok.t === 'lc') this.breakNext = true;
+};
+FmtSqlWriter.prototype.blank = function() { this.nl(0); if (this.lines.length && this.lines[this.lines.length - 1] !== '') this.lines.push(''); };
+FmtSqlWriter.prototype.text = function() { this.nl(0); while (this.lines.length && this.lines[this.lines.length - 1] === '') this.lines.pop(); return this.lines.join('\n'); };
+
+/** Phrases that start a clause, longest first: each starts a line at the query's indent. */
+var FMT_SQL_CLAUSES = [
+    'NATURAL LEFT OUTER JOIN', 'NATURAL RIGHT OUTER JOIN', 'NATURAL FULL OUTER JOIN', 'LEFT OUTER JOIN', 'RIGHT OUTER JOIN', 'FULL OUTER JOIN',
+    'NATURAL LEFT JOIN', 'NATURAL RIGHT JOIN', 'NATURAL JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL JOIN', 'INNER JOIN', 'CROSS JOIN', 'JOIN',
+    'UNION ALL', 'UNION DISTINCT', 'UNION', 'INTERSECT', 'EXCEPT', 'WITH RECURSIVE', 'WITH', 'SELECT DISTINCT', 'SELECT ALL', 'SELECT',
+    'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'QUALIFY', 'WINDOW', 'ORDER BY', 'LIMIT', 'OFFSET', 'FETCH',
+    'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM', 'RETURNING'
+].map(function(p) { return p.split(' '); });
+/** Phrases that look like a clause and are not: `IS NOT DISTINCT FROM` is a comparison. */
+var FMT_SQL_NOT_CLAUSES = [['IS', 'NOT', 'DISTINCT', 'FROM'], ['IS', 'DISTINCT', 'FROM']];
+/** Clauses whose items go one to a line. */
+var FMT_SQL_LISTS = { 'SELECT': 1, 'SELECT DISTINCT': 1, 'SELECT ALL': 1, 'GROUP BY': 1, 'VALUES': 1, 'SET': 1 };
+/** Clauses whose AND and OR start a line. */
+var FMT_SQL_CONDITIONS = { 'WHERE': 1, 'HAVING': 1, 'QUALIFY': 1, 'ON': 1 };
+
+function fmtSqlPhrase(items, i, phrases) {
+    for (var k = 0; k < phrases.length; k++) {
+        var ph = phrases[k], ok = true;
+        for (var n = 0; n < ph.length && ok; n++) ok = fmtSqlUpper(items[i + n]) === ph[n];
+        if (ok) return ph;
+    }
+    return null;
+}
+
+/**
+ * Writes a run of tokens. As a query (`query` true), each clause starts a line at
+ * `level`, a select list one item a line under it, AND and OR of a condition a line
+ * each, a CTE after the comma that ends the one before. Otherwise (a bracket's
+ * contents, one to a line) only CASE and brackets are laid out.
+ */
+function fmtSqlWrite(w, items, level, query) {
+    var clause = '', between = false, cases = [];
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it.t === 'group') { fmtSqlWriteGroup(w, it); continue; }
+        var u = fmtSqlUpper(it);
+        if (query) {
+            var not = fmtSqlPhrase(items, i, FMT_SQL_NOT_CLAUSES);
+            if (not) { not.forEach(function(_, n) { w.put(items[i + n], fmtSqlText(items[i + n])); }); i += not.length - 1; continue; }
+            var ph = !cases.length && fmtSqlPhrase(items, i, FMT_SQL_CLAUSES);
+            if (ph) {
+                clause = ph.join(' ');
+                w.nl(level);
+                ph.forEach(function(_, n) { w.put(items[i + n], fmtSqlText(items[i + n])); });
+                i += ph.length - 1;
+                if (FMT_SQL_LISTS[clause]) w.nl(level + 1);
+                continue;
+            }
+            if (u === 'ON' && !cases.length) clause = 'ON';
+            if (u === 'BETWEEN') between = true;
+            if ((u === 'AND' || u === 'OR') && FMT_SQL_CONDITIONS[clause] && !cases.length) {
+                if (u === 'AND' && between) between = false;
+                else { w.nl(level + 1); w.put(it, u); continue; }
+            }
+            if (it.v === ',' && !cases.length) {
+                w.put(it, ',');
+                if (FMT_SQL_LISTS[clause]) w.nl(level + 1);
+                else if (clause === 'WITH' || clause === 'WITH RECURSIVE') w.nl(level);
+                continue;
+            }
+            if (it.v === ';') { w.put(it, ';'); w.blank(); clause = ''; continue; }
+        }
+        // CASE: each WHEN and ELSE a line, END back under CASE.
+        if (u === 'CASE') { cases.push(w.level); w.put(it, 'CASE'); continue; }
+        if ((u === 'WHEN' || u === 'ELSE') && cases.length) { w.nl(cases[cases.length - 1] + 1); w.put(it, u); continue; }
+        if (u === 'END' && cases.length) { w.nl(cases.pop()); w.put(it, 'END'); continue; }
+        w.put(it, fmtSqlText(it, items[i - 1], items[i + 1]));
+    }
+}
+
+/** A bracket: a query in it indented, its `)` on a line of its own; else on the line, or one item a line when too long. */
+function fmtSqlWriteGroup(w, g) {
+    var open = { t: 'p', v: g.open }, close = { t: 'p', v: g.close }, base = w.level;
+    if (g.open === '(' && fmtSqlGroupIsQuery(g)) {
+        w.put(open, '(');
+        w.nl(base + 1);
+        fmtSqlWrite(w, g.items, base + 1, true);
+        w.nl(base);
+        w.put(close, ')');
+        return;
+    }
+    var flat = fmtSqlFlat(g.items);
+    var width = w.cur.length + (w.cur && fmtSqlSpace(w.prev, open, false) ? 1 : 0) + (flat || '').length + 2;
+    if (flat !== null && (width <= FMT_SQL_WIDTH || flat.length <= 20 || !g.items.length)) {
+        w.put(open, g.open);
+        if (flat) { w.cur += flat; }
+        w.prev = open;
+        w.put(close, g.close);
+        return;
+    }
+    // Too long, or a comment in it: each item a line, one indent in.
+    w.put(open, g.open);
+    var args = [[]];
+    g.items.forEach(function(it) { if (it.v === ',') args.push([]); else args[args.length - 1].push(it); });
+    args.forEach(function(arg, k) {
+        w.nl(base + 1);
+        fmtSqlWrite(w, arg, base + 1, false);
+        if (k < args.length - 1) w.put({ t: 'p', v: ',' }, ',');
+    });
+    w.nl(base);
+    w.put(close, g.close);
+}
+
+function fmtPrettifySQL(input) {
+    var w = new FmtSqlWriter();
+    fmtSqlWrite(w, fmtSqlTree(fmtSqlTokens(input)), 0, true);
+    return w.text();
+}
+
+/** On one line, comments gone; a space only where two words would run together, and round comparisons. */
+function fmtMinifySQL(input) {
+    var out = '', prev = null;
+    fmtSqlTokens(input).forEach(function(tok) {
+        if (tok.t === 'lc' || tok.t === 'bc') return;
+        var wordy = function(t) { return t && (t.t === 'word' || t.t === 'num' || t.t === 'qid' || t.t === 'str' || t.t === 'tpl' || t.t === 'dots'); };
+        var cmp = function(t) { return t && t.t === 'op' && /^[=<>!]/.test(t.v); };
+        // Two signs together would read as a comment or something else: -- /* */.
+        var glue = prev && prev.t === 'op' && tok.t === 'op' && /[-\/*]$/.test(prev.v) && /^[-\/*]/.test(tok.v);
+        if (prev && ((wordy(prev) && wordy(tok)) || cmp(prev) || cmp(tok) || glue)) out += ' ';
+        out += tok.v;
+        prev = tok;
+    });
+    return out;
+}
 
 // ==================== Cron Expression Functions ====================
 function cronGetToolId(element) { return element.closest('.tool')?.getAttribute('data-tool'); }
